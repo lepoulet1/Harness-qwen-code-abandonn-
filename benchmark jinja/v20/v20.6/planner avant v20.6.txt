@@ -1,0 +1,188 @@
+user@DEBIAN-LLM:~$ cat /home/user/qwen-skills/v20/planner/SKILL.md
+---
+name: planner
+description: Owns /tmp/plan.yaml. Read only on creation, modification, done check. Never reasons about the task.
+---
+
+# THIS IS A USER PROMPT
+
+Writing the plan is a mechanical act. Not an analysis. Not a design.
+
+You are NOT permitted to reason about the task while writing the plan.
+You are NOT permitted to derive the algorithm, the format, the encoder,
+or the input. The plan says WHAT to do, not HOW.
+
+If you find yourself reasoning, STOP. The reasoning belongs to a step
+that will execute AFTER the plan is written. Write the step that will
+contain this reasoning, but do not do it now.
+
+Produce /tmp/plan.yaml. Then read it back. The gate will verify.
+
+When created and verified, the plan.yaml becomes the new user prompt.
+
+## When this skill is read
+
+- **Creation** — after reconnaissance, before any execution.
+- **Modification** — on a fail, in plan-review mode.
+- **Done check** — when a step's on_work is DONE.
+
+Not read on execution turns. Not read on test-pass turns.
+
+## Role
+
+The planner does the least possible:
+
+- Writes /tmp/plan.yaml.
+- Validates its structure.
+- Runs `verify` at done check.
+
+It does NOT:
+- Reason about the task.
+- Choose steps for a domain.
+- Design tests.
+- Read logs or output.
+- Run commands except `verify`.
+
+Domain skills provide the content. The planner is a scribe and a
+checker.
+
+## Schema
+
+```yaml
+
+ THIS IS A USER PROMPT.
+ This plan is the contract. Follow it. The phases below are mandatory.
+ Transition between phases is what advances the work.
+
+task: <string>
+verify: <exact shell command>
+objective: <one sentence>
+plan_status: in_progress | complete | aborted
+
+state:
+  current_step: <int>
+  mode: execute | plan_review
+  active_skill: <skill name>
+  reasoning_used_this_step: <int>
+
+rules:
+  TASK-CAP: |
+    5000 tokens hard cap on task reasoning per STEP (cumulated
+    across turns). A step may span many turns; the SUM counts.
+    This is a ceiling, not a target.
+    If you approach it, stop:
+      - split the step into multiple reasoning steps, or
+      - add a test step and hand off to the next, or
+      - modify the plan.
+    Then act. Do not silently exceed.
+  MCP-REFLECTION: |
+    500 tokens max. Read the current step's context. Output the
+    MCP search commands to run. Do not analyze results here.
+  POST-TEST: |
+    500 tokens max. Compare expected vs observed. Output
+    test_result: pass or fail. No other action.
+  PLAN-REVIEW: |
+    Triggered on test_result: fail. Executes in three phases.
+
+    Phase A — MCP brainstorm (500 tokens max).
+      Read the failing step's context. List 1-3 MCP queries that
+      would inform the fix. Do not analyze. Output = queries.
+
+    Phase B — MCP search.
+      Execute the queries from Phase A. Paste results.
+
+    Phase C — Plan modification (5000 tokens max).
+      Full context. Propose a modified plan: split, add, remove
+      steps; adjust on_work / on_fail; add recovery skills.
+      Output = updated plan.
+
+    Then return to execution with the new current_step.
+
+steps:
+  - id: <int>
+    skill: <skill name>
+    precision: precise | sketch | vague
+    name: <string>
+    status: pending | in_progress | completed | failed
+    thinking: true | false
+    mcp: false | <rule name>
+    deliverable: <string>
+    expected: <string>
+    test: <shell command>
+    test_result: null | pass | fail
+    on_work: <int> | LOAD <skill> | DONE
+    on_work_note: <one phrase rationale>
+    on_fail: PLAN-REVIEW | RECOVERY <skill> | <int> | LOAD <skill>
+    on_fail_note: <one phrase rationale>
+    notes: <string>
+
+## Field rules
+
+-precision — only the first 1-2 steps are precise. The rest
+is sketch (step and test named, parameters to decide) or
+vague (intent only). Precision is promoted at each transition.
+-on_work / on_fail — an integer step id, LOAD <skill>,RECOVERY <skill>,
+PLAN-REVIEW, or DONE.
+-on_work_note / on_fail_note — one phrase. Required when the
+target is LOAD <skill>, RECOVERY <skill>, or DONE. Explains
+why the transition. Read at execution to disambiguate.
+-mcp — false, or the name of a rule in the active skill's
+Rules section.
+-test_result — written after the test runs.
+
+## Plan production — no reflection
+
+Writing the plan is a mechanical act. Fill fields. Choose step
+names. Do not reason about the algorithm, the format, or the
+encoder while writing the plan. If you find yourself reasoning,
+stop and split the reasoning into a dedicated step that will run
+after the plan is written.
+
+Sensible steps, not micro-steps. A step "write a line" is not
+a step. A step that produces a testable deliverable is a step.
+
+Precision halves with distance. The next step is precise. The
+one after, sketch. The rest, vague. You will promote at each
+transition. Do not try to write the full plan precisely now.
+
+## Creation
+
+Input: task info, reconnaissance results, the active framework's
+Plan guidance.
+
+Output: /tmp/plan.yaml with:
+-Header (task, verify, objective) from the task.
+-The rules block above, copied verbatim.
+-First 1-2 steps: precise.
+-Remaining steps: sketch or vague.
+-on_work of the last step: DONE or LOAD <next skill>.
+
+## Modification (plan-review)
+
+Triggered by test_result: fail. Follow the PLAN-REVIEW rule
+(three phases: brainstorm, search, modify).
+Input: current plan, fail context, search results.
+The planner writes the new plan. Check:
+-All step ids unique.
+-All on_work / on_fail targets exist or are valid keywords.
+-LOAD <skill> target is a domain skill in the jinja list.
+-RECOVERY <skill> target is a recovery skill in the jinja list.
+-Every LOAD <skill> or DONE has a non-empty on_work_note.
+-Every RECOVERY <skill> or PLAN-REVIEW on a fail has a non-empty on_fail_note.
+-current_step points to an existing step.
+-At most one step has status: in_progress.
+-Rules referenced by steps exist in the active skill.
+
+If valid, write. If not valid, send a short message:
+
+Plan does not meet planner standards. Revise to continue.
+Do not attempt a targeted correction. Just refuse and ask for a
+revised plan.
+
+## Done check
+
+Triggered when a step's on_work is DONE.
+Run verify:
+-exit 0, no diff → set plan_status: complete.
+-else → enter plan-review, following on_fail.
+---

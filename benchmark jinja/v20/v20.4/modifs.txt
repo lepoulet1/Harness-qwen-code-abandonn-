@@ -1,0 +1,16 @@
+modif v20.4
+ajout de run_shell_command|read_file|skill
+au matcher de /home/user/qwen-workspace-settings/settings.json
+
+
+et modif de gate pour: 
+Pré-plan 500/2000 identique, mais tire maintenant
+Post-plan 5k ajouté
+Check ≥5 steps retiré (faux pour fw-reverse en entry)
+Escape hatch 10 blocages totaux → allow + WARN
+Log des blocages + gate-blocks.log
+Compteur de blocages /tmp/.gate-total-blocks
+
+ajout de gate-blocks.log, il faut lancer avec /home/user/run-harbor.sh \ au lieu de harbor run \
+(script qui  purge les logs de hook avant chaque run Harbor.)
+modif du script extract-v20, pour qu'il sorte les infos de gate-blocks.log

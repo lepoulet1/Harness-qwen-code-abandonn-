@@ -1,0 +1,25 @@
+v11, 
+remise du jinja d'origine, 
+chagnement d'agent terminus 2 vers qwen coder,
+utilisation de searxng et searxng-mcp pour donner web capacité
+/home/user/qwen-prompt.jinja pour forcer l'utilsiation proactive de la recherhce
+
+run cmd 
+
+rm -rf /home/user/jobs/v11_qwen_coder
+
+harbor run \
+  --config ~/tb-analysis/configs/test_v7_short.yaml \
+  --jobs-dir /home/user/jobs \
+  -d terminal-bench/terminal-bench-2-1 \
+  -i "*compile-compcert" \
+  --job-name v11_qwen_coder \
+  --agent qwen-coder \
+  --model Qwen3.8-27B-INT4-RedHat \
+  --ak api_key=dummy \
+  --ak base_url=http://localhost:8000/v1 \
+  --mcp-config /home/user/searxng-mcp.json \
+  --ae SEARXNG_URL=http://localhost:32768 \
+  --ae QWEN_CODE_LEGACY_MCP_BLOCKING=1 \
+  --ak prompt_template_path=/home/user/qwen-prompt.jinja \
+  --extra-docker-compose /tmp/host-network.yaml

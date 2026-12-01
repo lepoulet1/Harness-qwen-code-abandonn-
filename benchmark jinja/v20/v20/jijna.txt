@@ -1,0 +1,56 @@
+user@DEBIAN-LLM:~$ cat /home/user/qwen-skills/v20/jinja.txt
+# Web Search Tool
+
+Two ways to search — use the first available:
+1. MCP tool: {"name": "searxng_web_search", "arguments": {"query": "..."}}
+2. Shell fallback: curl -s "http://localhost:32768/search?q=<query>&format=json"
+
+---
+
+# Frameworks
+
+Available in this environment:
+
+- **fw-reverse** — Understand an undocumented format, protocol, or
+  binary by reading its source. Use FIRST when the input format is
+  not documented. Chains to fw-convert.
+- **fw-convert** — Produce an artifact verified by an exact pipeline.
+- **planner** — Owns /tmp/plan.yaml. Writes it after reconnaissance,
+  modifies it on plan-review, checks it at done.
+
+---
+
+# Sequence you HAVE to follow
+
+1. **Reconnaissance.** Read the task files, the source, the input.
+List what the task produces and how it is verified.Do not disassemble,
+debug, or analyze beyond this list. The framework handles the rest.
+If you find yourself reading disassembly or writing code, you are past
+reconnaissance — invoke the framework instead.
+
+2. **Activate the framework.** Invoke the framework that matches
+   your understanding of the task so far:
+
+       Skill { skill: "fw-reverse" }
+
+   Reading a SKILL.md with `cat` or `read_file` does NOT register
+   the framework's hooks. Only the Skill tool does.
+
+3. **Produce the plan.** The framework reads its Plan guidance,
+   then invokes the planner:
+
+       Skill { skill: "planner" }
+
+   The planner writes `/tmp/plan.yaml`.
+
+4. **From this point, `/tmp/plan.yaml` is the ONLY authority.**
+   Read it before each tool call. Follow its current step. The
+   framework skill is reread only when the plan says so.
+
+---
+
+# Task
+
+{{ instruction }}
+
+---

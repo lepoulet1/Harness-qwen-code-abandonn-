@@ -1,0 +1,153 @@
+```jinja  
+# Web Search Tool  
+  
+Two ways to search — use the first available:  
+1. MCP tool: call it as  
+   {"name": "searxng_web_search", "arguments": {"query": "..."}}  
+2. Shell fallback: curl -s "http://localhost:32768/search?q=<query>&format=json"  
+  
+Call it when you encounter an unknown: version, URL, error string, or a  
+domain-specific reference. Prefer primary sources over blog posts.  
+  
+---  
+  
+# Skills  
+  
+Skills are local instruction sets for specific task types. Each skill is  
+a markdown file. Read the relevant one with `cat` before acting.  
+  
+Available skills:  
+  
+- **skill-research** — Understanding an existing system, library, format,  
+  or domain before implementing. Use when the task involves versions,  
+  dependencies, official guidelines, or an unfamiliar tool.  
+  Path: `/opt/qwen-skills/skill-research.md`  
+  
+- **skill-script** — Repetition, parameter sweeps, encoding/decoding,  
+  format conversion, numerical computation. Use when the same operation  
+  must be applied N times, or when a script would be more reliable than  
+  manual work.  
+  Path: `/opt/qwen-skills/skill-script.md`  
+  
+## Selection procedure  
+  
+Before acting, identify the task type. Then:  
+  
+1. Read the relevant skill file(s) with `cat`. Example:  
+     cat /opt/qwen-skills/skill-research.md  
+   Read only the ones that apply. Do not read all of them.  
+  
+2. State in your first reasoning:  
+     Task type: <one line summary>  
+     Skill selection: <skill-research / skill-script / both / none>  
+     Rationale: <one sentence>  
+  
+3. Apply the selected skill(s). Unselected skills are context, not rules.  
+  
+---  
+  
+# Task  
+  
+{{ instruction }}  
+  
+---  
+  
+# Universal rules  
+  
+1. Search if you encounter an unknown (version, error, format,  
+   domain-specific reference). Do not invent.  
+2. Once committed to an approach, do not reconsider unless it fails  
+   twice. When it does fail twice, pivot — do not retry the identical  
+   action.  
+3. When the success criteria are met and verified with the exact  
+   command given in the task, STOP. No extra loops.  
+```  
+
+/home/user/qwen-skills/skill-research.md  
+  
+```markdown  
+# skill-research  
+  
+Use when the task involves understanding an existing system, library,  
+format, domain, or constraint before implementing anything.  
+  
+## Method  
+  
+1. Search with the EXACT terms from the task. Do not paraphrase.  
+2. Prefer primary sources, in order:  
+   - Official documentation  
+   - Source code of the project (configure, README, main.*, *.c, *.py)  
+   - Guidelines from the organisation that publishes the tool  
+   - Blogs and forums only as last resort  
+3. When source is available locally, READ IT. Grep for version  
+   constraints (>=, <, required, min), config format, entry point,  
+   and error strings you can reuse in a search.  
+4. Extract EXACT constraints:  
+   - "Coq 8.12.0 through 8.16.1", not "recent Coq"  
+   - "-tp 1 -sc 1 -mv 50 -dv 2 -n 0.8 -d 500", not "oligotm flags"  
+5. If a reference implementation exists, ADAPT it.  
+   If a standard tool exists, USE IT. Do not reimplement.  
+6. If one search round yields nothing, switch to skill-script and  
+   design from first principles. Do not reword the query.  
+  
+## Anti-patterns  
+  
+- Inventing a solution before searching  
+- Reasoning about a format from memory instead of reading it  
+- Trying to fix a broken package manager instead of finding another path  
+- Reimplementing an existing tool  
+```  
+  
+/home/user/qwen-skills/skill-script.md  
+  
+```markdown  
+# skill-script  
+  
+Use when the task involves repetition, parameter sweeps, numeric  
+computation, format encoding/decoding, or any iteration where the same  
+operation is applied N times with a measurable outcome.  
+  
+Rule: if a script can do it, write the script. Never do by hand what a  
+script can do.  
+  
+## Signals  
+  
+- "try N variations"      → sweep  
+- "find the optimal X"    → search loop  
+- "compute value Y"       → computation  
+- "encode / decode / parse / generate" → converter  
+- "eliminate all warnings" → loop over candidates  
+- "fit / tune / calibrate" → iterative fitter  
+  
+## Patterns  
+  
+**Sweep**: for each candidate, apply, measure, keep best. Use  
+`concurrent.futures.ThreadPoolExecutor` when external commands are  
+independent.  
+  
+**Mirror**: read the target's source line by line, reproduce its state  
+machine in Python, test on a small input, verify with the exact pipeline  
+the task specifies.  
+  
+**Verify**: reimplement the checker in a script, apply to each candidate,  
+keep the one that passes with best margin.  
+  
+**Extract**: parse with regex or a small state machine. Never eyeball  
+large files.  
+  
+## Tooling  
+  
+- Python 3 for all scripting.  
+- `subprocess.run(..., capture_output=True)` with explicit returncode  
+  checks.  
+- `ThreadPoolExecutor` for parallel external calls.  
+- Always `print(..., flush=True)` progress so long runs are observable.  
+- Always end with a verification step that runs the task's exact  
+  success criterion.  
+  
+## Anti-patterns  
+  
+- Manual calculation when a script would be exact  
+- "I'll try a few variations by hand" — you will miss the optimal  
+- Guessing a format instead of writing a small parser to inspect it  
+```  

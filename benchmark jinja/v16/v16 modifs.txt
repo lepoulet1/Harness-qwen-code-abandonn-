@@ -1,0 +1,33 @@
+v16,
+8 frameworks, gate scripts, jinja adapté
+
+gates sont des hooks (PreToolUse sur write_file/edit) qui bloquent avec exit 2. Le modèle ne peut pas les ignorer.
+8 frameworks d'activité(remplace les 2 skills.)
+
+
+_lib/probe.sh — collecte l'évidence
+_lib/gate.sh — bloque sur précondition manquante
+
+fw-build/SKILL.md
+fw-convert/SKILL.md
+fw-sweep/SKILL.md
+fw-reverse/SKILL.md
+fw-debug/SKILL.md
+fw-proof/SKILL.md
+fw-data/SKILL.md
+fw-sysadmin/SKILL.md
+
+
+
+jinja édit pour utiliser les nouveaux skills (frameworks),selection procedure,gates,
+/home/user/qwen-prompt.jinja 
+
+Un état persistant /tmp/.task-state porte l'artefact qui prouve qu'une cellule a été franchie. C'est ce qui manquait pour rendre les règles opposables (cf. update_plan d'Astra).
+
+
+/home/user/qwen-overlay/host-network.yaml déplacé vers /home/user/qwen-overlay/host-network.yaml
+
+
+cmd d'extraction, avec création de dossier, extracte chaque tache dans un fichier, ajout des commandes produites. dossier dans /partage accesible directement depuis le disque reseau.
+
+

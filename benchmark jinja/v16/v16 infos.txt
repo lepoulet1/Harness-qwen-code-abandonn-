@@ -1,0 +1,26 @@
+« Everything in a SKILL.md body is an instruction to the model: it is prompt text, so following it depends on the model. When a rule must hold no matter what the model decides, declare a hook in the frontmatter instead. Hooks run as code »
+
+
+SI <artefact> ALORS <suite> SINON <branche>
+implémenté en PreToolUse hook qui lit un état persistant (/tmp/.task-state.json) et refuse avec exit 2
+
+
+Une tâche complexe = un plan TodoWrite qui compose plusieurs frameworks
+
+Type d'activité			Signature					Framework
+Build from source		toolchain → configure → build → test		fw-build
+Convert / encode / decode	format → encodeur → vérification exacte		fw-convert
+Sweep / optimize		N candidats → mesurer → garder meilleur		fw-sweep
+Debug non localisé		symptôme → hypothèses → test → réduction	fw-debug
+Reverse engineering		observation → hypothèse → validation		fw-reverse
+Preuve formelle			énoncé → tactiques → Qed			fw-proof
+Data processing			input → transform → output			fw-data
+System admin			service → config → endpoint			fw-sysadmin
+
+
+mkdir -p /home/user/qwen-skills/_lib/fw-sysadmin
+sudo nano /home/user/qwen-skills/_lib/fw-sysadmin/SKILL.md
+
+
+
+

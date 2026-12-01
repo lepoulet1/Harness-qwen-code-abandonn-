@@ -1,0 +1,448 @@
+════════════════════════════════════════
+=== fw-build ===
+════════════════════════════════════════
+---
+name: fw-build
+description: Build a project from source (toolchain → configure → build → verify).
+hooks:
+  PreToolUse:
+    - matcher: "write_file|edit|multi_edit"
+      hooks:
+        - type: command
+          command: "bash /opt/qwen-skills/_lib/gate.sh fw-build"
+---
+
+## Trigger
+Active quand la tâche consiste à construire un projet à partir des sources.
+
+## Cells
+
+0. **Probe the environment and register the verify command.**
+   Extract the task's success criterion as a single shell command.
+   Then run:
+     bash /opt/qwen-skills/_lib/probe.sh fw-convert "<VERIFY COMMAND>"
+   Example (write-compressor):
+     bash /opt/qwen-skills/_lib/probe.sh fw-convert "cat /app/data.comp | /app/decomp | cmp - /app/data.txt"
+   Paste the output. Pick the first interpreter that exists.
+   The second argument is stored as `verify_cmd` in /tmp/.task-state.
+   The global PostToolUse hook uses it to set first_verified=1 when you
+   run the exact same command with exit 0.
+
+1. **Read the requirements from the source.**
+   Open `configure`, `README*`, `opam`, `Makefile.config`, `CMakeLists.txt`.
+   Extract ALL version constraints — Coq, OCaml, compilers, build tools.
+   Paste the exact lines. Do not paraphrase.
+
+2. **Probe the toolchain.**
+   Run `bash /opt/qwen-skills/_lib/probe.sh fw-build`. Paste the output.
+   If a required tool is missing, search for an alternative version or
+   install path BEFORE running configure.
+
+3. **Configure.**
+   Match the target to the host (OS, arch). Paste the full configure output.
+
+4. **Build in background.**
+   `nohup make -j$(nproc) > /tmp/build.log 2>&1 &`
+   Poll with `tail`. Never block the shell on a build > 60s.
+
+5. **Verify with the task's exact command.**
+   Run the exact pipeline given in the task. Paste exit code.
+
+## Anti-patterns
+
+- Fighting a broken package manager instead of finding another path.
+  (v15, 2026-10-09: 25 steps on a trimmed opam repo before checking apt.)
+- Reading only the first two constraints and ignoring the rest.
+  (v15 ignored the menhir upper bound present in the same opam file.)
+- Blocking the shell on a long build without `nohup` + logfile.
+
+════════════════════════════════════════
+=== fw-convert ===
+════════════════════════════════════════
+---
+name: fw-convert
+description: Produce an artifact verified by an exact pipeline (encode/decode/transform).
+hooks:
+  PreToolUse:
+    - matcher: "write_file|edit|multi_edit"
+      hooks:
+        - type: command
+          command: "bash /opt/qwen-skills/_lib/gate.sh fw-convert"
+---
+
+## Trigger
+Active quand la tâche produit un artefact vérifié par une commande exacte
+(fichier compressé, image, format sérialisé, sortie numérique).
+
+## Cells
+
+1. **Probe the environment and register the verify command.**
+   Extract the task's success criterion as a single shell command.
+   Then run:
+     bash /opt/qwen-skills/_lib/probe.sh fw-convert "<VERIFY COMMAND>"
+   Example (write-compressor):
+     bash /opt/qwen-skills/_lib/probe.sh fw-convert "cat /app/data.comp | /app/decomp | cmp - /app/data.txt"
+   Paste the output. Pick the first interpreter that exists.
+   The second argument is stored as `verify_cmd` in /tmp/.task-state.
+   The global PostToolUse hook uses it to set first_verified=1 when you
+   run the exact same command with exit 0.
+
+2. **Simplest correct version.**
+   Write the most naive encoder/transformer that can possibly work.
+   Ignore size, speed, elegance. Goal: one correct result.
+
+3. **Verify with the task's exact command.**
+   Run the exact pipeline given in the task.
+   Paste exit code and diff. If FAIL → back to Cell 2. Do NOT optimize.
+
+4. **Sweep ≥5 variants in ONE script.**
+   Only after Cell 3 passes. Run all candidates, verify each against the
+   exact pipeline, keep the best passing one. Update `sweep_count` in
+   `/tmp/.task-state`.
+
+5. **Time-box: 3 rounds max.**
+   If after 3 sweeps the target is not met, STOP. The approach is wrong.
+   Pivot to `fw-reverse` or `fw-debug`.
+
+## Anti-patterns
+
+- Writing code before `command -v <interpreter>`.
+  (v15, 2026-10-09: 60k chars of Python before `command -v python3`.)
+- Optimizing before the first PASS.
+  (v15: 20 steps optimizing a broken encoder; SIGSEGV at first real test.)
+- Iterating one parameter at a time instead of sweeping.
+  (Astra sweeps 8 variants in 1 second via one script.)
+
+════════════════════════════════════════
+=== fw-sweep ===
+════════════════════════════════════════
+---
+name: fw-sweep
+description: Choose among N candidates with a measurable outcome.
+hooks:
+  PreToolUse:
+    - matcher: "write_file|edit|multi_edit"
+      hooks:
+        - type: command
+          command: "bash /opt/qwen-skills/_lib/gate.sh fw-sweep"
+---
+
+## Trigger
+Active quand la tâche implique « essayer N variations », « optimiser X »,
+« trouver le meilleur Y » avec un critère mesurable.
+
+## Cells
+
+0. **Probe the environment and register the verify command.**
+   Extract the task's success criterion as a single shell command.
+   Then run:
+     bash /opt/qwen-skills/_lib/probe.sh fw-convert "<VERIFY COMMAND>"
+   Example (write-compressor):
+     bash /opt/qwen-skills/_lib/probe.sh fw-convert "cat /app/data.comp | /app/decomp | cmp - /app/data.txt"
+   Paste the output. Pick the first interpreter that exists.
+   The second argument is stored as `verify_cmd` in /tmp/.task-state.
+   The global PostToolUse hook uses it to set first_verified=1 when you
+   run the exact same command with exit 0.
+
+1. **Correct baseline required.**
+   Do not sweep before you have ONE verified reference.
+   Set `first_verified=1` in `/tmp/.task-state` after running the task's
+   exact verify command and seeing exit 0.
+
+2. **One script, all candidates.**
+   Do not open a shell for each candidate. One script, one run, all
+   variants tested. Use `subprocess.run(capture_output=True)` or the
+   equivalent, verify each with the exact pipeline.
+
+3. **Keep best passing candidate.**
+   Sort by the measurable objective; discard anything that fails verify.
+
+4. **Time-box.**
+   After 3 rounds without reaching the target, STOP.
+   The objective may be unreachable with the current approach.
+   Report the best passing candidate and pivot.
+
+## Anti-patterns
+
+- Sweeping on an unverified baseline.
+- One shell call per candidate (wastes context, loses reproducibility).
+- Continuing to sweep after the target is met (wasted loops).
+
+════════════════════════════════════════
+=== fw-reverse ===
+════════════════════════════════════════
+---
+name: fw-reverse
+description: Understand a format, protocol, or binary by reading its source.
+hooks:
+  PreToolUse:
+    - matcher: "write_file|edit|multi_edit"
+      hooks:
+        - type: command
+          command: "bash /opt/qwen-skills/_lib/gate.sh fw-reverse"
+---
+
+## Trigger
+Active quand la tâche demande de comprendre un format, un protocole, un
+binaire, ou de produire un encodeur pour un décodeur existant.
+
+## Cells
+
+0. **Probe the environment and register the verify command.**
+   Extract the task's success criterion as a single shell command.
+   Then run:
+     bash /opt/qwen-skills/_lib/probe.sh fw-convert "<VERIFY COMMAND>"
+   Example (write-compressor):
+     bash /opt/qwen-skills/_lib/probe.sh fw-convert "cat /app/data.comp | /app/decomp | cmp - /app/data.txt"
+   Paste the output. Pick the first interpreter that exists.
+   The second argument is stored as `verify_cmd` in /tmp/.task-state.
+   The global PostToolUse hook uses it to set first_verified=1 when you
+   run the exact same command with exit 0.
+
+1. **Read the source verbatim.**
+   Do not reason about the format from memory. Open the file
+   (`decomp.c`, `format.md`, source of the library). Identify:
+   - state variables and their types
+   - exact call order per operation
+   - bit/byte conventions (radix, offsets, endianness)
+
+2. **Describe the state machine in ≤10 lines.**
+   Every state, every transition. If it doesn't fit on one page, split.
+
+3. **Test on a small known input.**
+   Write a 10-byte encoder, decode it with the reference decoder,
+   compare. This is mandatory before scaling.
+
+4. **Scale up.**
+   Only after Cell 3 passes. Now apply `fw-convert` for the full artifact.
+
+## Anti-patterns
+
+- Reasoning about the format from memory.
+  (v14, 2026-10-09: 98k chars reasoning about decomp.c before reading it.)
+- Deriving the inverse by algebra instead of mirroring the code.
+  (v15 derived an "emit d at each refill" rule; Astra simply scaled `low`
+  and decomposed it at the end — 10 lines vs 60k chars of reasoning.)
+- Writing the full encoder before the 10-byte test.
+
+
+════════════════════════════════════════
+=== fw-debug ===
+════════════════════════════════════════
+---
+name: fw-debug
+description: Non-localized failure — collect evidence, form ONE hypothesis, test.
+hooks:
+  PreToolUse:
+    - matcher: "write_file|edit|multi_edit"
+      hooks:
+        - type: command
+          command: "bash /opt/qwen-skills/_lib/gate.sh fw-debug"
+---
+
+## Trigger
+Active quand quelque chose échoue mais la cause n'est pas sur une ligne
+identifiable (segfault, build qui casse tard, sortie fausse).
+
+## Cells
+
+0. **Probe the environment and register the verify command.**
+   Extract the task's success criterion as a single shell command.
+   Then run:
+     bash /opt/qwen-skills/_lib/probe.sh fw-convert "<VERIFY COMMAND>"
+   Example (write-compressor):
+     bash /opt/qwen-skills/_lib/probe.sh fw-convert "cat /app/data.comp | /app/decomp | cmp - /app/data.txt"
+   Paste the output. Pick the first interpreter that exists.
+   The second argument is stored as `verify_cmd` in /tmp/.task-state.
+   The global PostToolUse hook uses it to set first_verified=1 when you
+   run the exact same command with exit 0.
+
+1. **Evidence first.**
+   Capture the exact stderr, exit code, and the minimal reproduction.
+   Paste it. Do not paraphrase.
+   Run `bash /opt/qwen-skills/_lib/probe.sh fw-debug`.
+
+2. **ONE hypothesis.**
+   Write one sentence: "The cause is X because Y." Not a list.
+
+3. **Test the hypothesis.**
+   One command. Minimal change. Paste the output.
+
+4. **Interpret.**
+   Confirmed → fix, then verify with `fw-convert`'s Cell 3.
+   Refuted → new hypothesis. Log the refuted one in `/tmp/.task-state`
+   under `refuted_N`.
+
+## Anti-patterns
+
+- Changing multiple things at once.
+- Reading the whole source instead of testing one hypothesis.
+- Pasting an error without capturing the reproduction.
+
+════════════════════════════════════════
+=== fw-proof ===
+════════════════════════════════════════
+---
+name: fw-proof
+description: Formal proof in Coq, Lean, or Isabelle.
+hooks:
+  PreToolUse:
+    - matcher: "write_file|edit|multi_edit"
+      hooks:
+        - type: command
+          command: "bash /opt/qwen-skills/_lib/gate.sh fw-proof"
+---
+
+## Trigger
+Active quand la tâche demande de prouver un théorème (Coq, Lean, Isabelle)
+ou d'écrire un terme de preuve vérifié.
+
+## Cells
+
+0. **Probe the environment and register the verify command.**
+   Extract the task's success criterion as a single shell command.
+   Then run:
+     bash /opt/qwen-skills/_lib/probe.sh fw-convert "<VERIFY COMMAND>"
+   Example (write-compressor):
+     bash /opt/qwen-skills/_lib/probe.sh fw-convert "cat /app/data.comp | /app/decomp | cmp - /app/data.txt"
+   Paste the output. Pick the first interpreter that exists.
+   The second argument is stored as `verify_cmd` in /tmp/.task-state.
+   The global PostToolUse hook uses it to set first_verified=1 when you
+   run the exact same command with exit 0.
+
+1. **Probe the prover.**
+   Run `bash /opt/qwen-skills/_lib/probe.sh fw-proof`. Paste the output.
+
+2. **Read the statement + context.**
+   Paste the exact statement, imports, and hypotheses. Do not touch
+   tactics before understanding the goal.
+
+3. **Search for a reference proof.**
+   Check the project's standard library, or grep for the lemma name.
+   Adapt if found. Do not prove from scratch unless necessary.
+
+4. **One tactic at a time.**
+   Advance step by step. After each step, `Check` the goal. Paste.
+   If a tactic fails twice, search its exact error string.
+
+5. **Qed + check.**
+   `Qed.` then `Print Assumptions <name>.` Paste both outputs.
+
+## Anti-patterns
+
+- Writing a long tactic block before the first `Check`.
+- Proving without checking whether the lemma already exists.
+- Skipping `Print Assumptions` (hides `Admitted` dependencies).
+
+════════════════════════════════════════
+=== fw-data ===
+════════════════════════════════════════
+---
+name: fw-data
+description: Data processing pipeline with schema constraints.
+hooks:
+  PreToolUse:
+    - matcher: "write_file|edit|multi_edit"
+      hooks:
+        - type: command
+          command: "bash /opt/qwen-skills/_lib/gate.sh fw-data"
+---
+
+## Trigger
+Active quand la tâche lit, transforme, et écrit des données avec un
+schéma imposé (colonnes, types, nombre de lignes).
+
+## Cells
+
+0. **Probe the environment and register the verify command.**
+   Extract the task's success criterion as a single shell command.
+   Then run:
+     bash /opt/qwen-skills/_lib/probe.sh fw-convert "<VERIFY COMMAND>"
+   Example (write-compressor):
+     bash /opt/qwen-skills/_lib/probe.sh fw-convert "cat /app/data.comp | /app/decomp | cmp - /app/data.txt"
+   Paste the output. Pick the first interpreter that exists.
+   The second argument is stored as `verify_cmd` in /tmp/.task-state.
+   The global PostToolUse hook uses it to set first_verified=1 when you
+   run the exact same command with exit 0.
+
+1. **Probe the toolchain.**
+   Run `bash /opt/qwen-skills/_lib/probe.sh fw-data`. Paste the output.
+
+2. **Confirm input schema.**
+   Column names, types, row count, sample values. Paste from an actual
+   read (pandas head, csv cut, parquet metadata). Do not guess.
+
+3. **Confirm output schema.**
+   Exact column names, types, row count, file path, encoding, delimiter.
+
+4. **Transform in a script.**
+   One script. Print progress with `flush=True`. Row counts at input
+   and output. Fail loud on any schema mismatch.
+
+5. **Verify.**
+   Re-read the output, check schema, row count, and a few values against
+   the expected result. Paste.
+
+## Anti-patterns
+
+- Guessing the schema from the filename.
+- Writing the transformed file without re-reading it.
+- Silent row drops (no count check between input and output).
+
+════════════════════════════════════════
+=== fw-sysadmin ===
+════════════════════════════════════════
+---
+name: fw-sysadmin
+description: Configure a service and expose an endpoint verified end-to-end.
+hooks:
+  PreToolUse:
+    - matcher: "write_file|edit|multi_edit"
+      hooks:
+        - type: command
+          command: "bash /opt/qwen-skills/_lib/gate.sh fw-sysadmin"
+---
+
+## Trigger
+Active quand la tâche demande de configurer un service (SSH, Nginx, Git,
+base de données) et d'exposer un endpoint vérifiable.
+
+## Cells
+
+0. **Probe the environment and register the verify command.**
+   Extract the task's success criterion as a single shell command.
+   Then run:
+     bash /opt/qwen-skills/_lib/probe.sh fw-convert "<VERIFY COMMAND>"
+   Example (write-compressor):
+     bash /opt/qwen-skills/_lib/probe.sh fw-convert "cat /app/data.comp | /app/decomp | cmp - /app/data.txt"
+   Paste the output. Pick the first interpreter that exists.
+   The second argument is stored as `verify_cmd` in /tmp/.task-state.
+   The global PostToolUse hook uses it to set first_verified=1 when you
+   run the exact same command with exit 0.
+
+1. **Probe the toolchain.**
+   Run `bash /opt/qwen-skills/_lib/probe.sh fw-sysadmin`. Paste output.
+
+2. **Define the exact target state.**
+   Port, endpoint, auth method, expected response. One line each.
+   This is the acceptance criterion — do not change it mid-task.
+
+3. **Configure.**
+   Write config files. Note absolute paths. Note which user needs which
+   permission.
+
+4. **Start + verify end-to-end.**
+   Start the service. Run the exact check command (curl, ssh, nc) from
+   the task. Paste exit code and response body.
+
+5. **Persist.**
+   Ensure the service survives a restart if the task implies it
+   (systemd, init script). Not required for one-shot verifications.
+
+## Anti-patterns
+
+- Configuring before defining the target state.
+- Testing with a different port/endpoint than the task's.
+- Forgetting permission: the hook/service user must own the deploy dirs.
+  (v8, 2026-10-07: `mkdir: cannot create '/var/www/main'` — the hook ran
+  as `git`, the dir was root-owned.)

@@ -1,0 +1,46 @@
+rm -rf /home/user/jobs/v26
+
+harbor run \
+  --config ~/tb-analysis/configs/test_v7_short.yaml \
+  --jobs-dir /home/user/jobs \
+  -d terminal-bench/terminal-bench-2-1 \
+  -i "*write-compressor" \
+  --job-name v21 \
+  --agent qwen-coder \
+  --model Qwen3.8-27B-INT4-RedHat \
+  --ak api_key=dummy \
+  --ak base_url=http://localhost:8000/v1 \
+  --mcp-config /home/user/searxng-mcp.json \
+  --ae SEARXNG_URL=http://localhost:32768 \
+  --ae QWEN_CODE_LEGACY_MCP_BLOCKING=1 \
+  --ak prompt_template_path=/home/user/qwen-skills/v20/jinja.txt \
+  --cpus limit \
+  --override-cpus 32 \
+  --n-concurrent 1 \
+  --agent-timeout-multiplier 8 \
+  --extra-docker-compose /home/user/qwen-overlay/host-network.yaml
+
+sudo extract-v20 v26
+
+node /home/user/qwen-monitor.mjs --watch
+
+rm -f /home/user/qwen-hook-debug/gate-blocks.log
+rm -f /home/user/qwen-hook-debug//gate-stdin.log
+
+
+
+
+
+
+
+doit faire marcher:
+ajout de gate-blocks.log, il faut lancer avec /home/user/run-harbor.sh \ au lieu de harbor run \
+(script qui  purge les logs de hook avant chaque run Harbor.)
+modif du script extract-v20, pour qu'il sorte les infos de gate-blocks.log
+de v20.4
+
+
+à relancer avec skill fixe, agent timeout x8 et maxtoken 18 au lieu de 12k, le probléme est 5x 12k max = essais de produire fix mais budget trop petit, 18k plus solution dans le skill =ez clear. 
+bloqué à 1h (pas 1h30) retest à 1h30 pour verifier que ça passe, si oui et besoins de plus x8 sinon reward =1 = gg
+
+/srv/samba/partage/tb-runs/v20.9.8/cav20.9.8.gate-blocks.txt

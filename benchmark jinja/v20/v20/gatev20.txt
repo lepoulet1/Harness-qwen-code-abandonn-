@@ -1,0 +1,75 @@
+user@DEBIAN-LLM:~$ cat /home/user/qwen-skills/v20/_lib/gate.sh
+#!/bin/bash
+# v20/_lib/gate.sh
+
+PLAN=/tmp/plan.yaml
+
+STDIN=$(cat 2>/dev/null || true)
+
+# Debug : log tout stdin dans le mount prévu pour ça
+if [ -d /var/hook-debug ]; then
+  echo "$STDIN" >> /var/hook-debug/gate-stdin.log
+fi
+
+# Extraire tool_name (essayer plusieurs clés courantes)
+TOOL=$(echo "$STDIN" | grep -oE '"(tool_name|tool|name)"[[:space:]]*:[[:space:]]*"[^"]*"' \
+  | head -1 | sed -E 's/.*"([^"]*)"$/\1/')
+
+# Extraire file_path
+FILE_PATH=$(echo "$STDIN" | grep -oE '"file_path"[[:space:]]*:[[:space:]]*"[^"]*"' \
+  | head -1 | sed -E 's/.*"([^"]*)"$/\1/')
+
+# Exception : on peut toujours écrire le plan lui-même
+if [ "$FILE_PATH" = "$PLAN" ]; then
+  exit 0
+fi
+
+# Blocage 1 : pas de plan + tentative d'écriture
+if [ ! -f "$PLAN" ]; then
+  echo "BLOCK: $PLAN does not exist. Invoke planner first."
+  exit 1
+fi
+
+# Blocage 2 : exactement un step in_progress
+in_progress_count=$(grep -cE "^[[:space:]]+status:[[:space:]]*in_progress" "$PLAN" 2>/dev/null || true)
+in_progress_count=$(echo "$in_progress_count" | tr -d '[:space:]')
+[ -z "$in_progress_count" ] && in_progress_count=0
+
+if [ "$in_progress_count" -eq 0 ]; then
+  echo "BLOCK: $PLAN has no step with status: in_progress. Use the planner."
+  exit 1
+fi
+
+if [ "$in_progress_count" -gt 1 ]; then
+  echo "BLOCK: $PLAN has $in_progress_count steps in_progress. Exactly one allowed."
+  exit 1
+fi
+
+# Blocage 3 : current_step cohérent
+current_step=$(grep -E "^[[:space:]]+current_step:" "$PLAN" \
+  | head -1 \
+  | sed -E 's/.*current_step:[[:space:]]*([0-9]+).*/\1/')
+
+if [ -z "$current_step" ]; then
+  echo "BLOCK: $PLAN is missing state.current_step."
+  exit 1
+fi
+
+in_progress_id=$(awk '
+  /^[[:space:]]*- id:/ {
+    line = $0
+    sub(/.*- id:[[:space:]]*/, "", line)
+    sub(/[[:space:]].*/, "", line)
+    id = line
+  }
+  /status:[[:space:]]*in_progress/ {
+    if (id != "") { print id; exit }
+  }
+' "$PLAN")
+
+if [ "$in_progress_id" != "$current_step" ]; then
+  echo "BLOCK: current_step=$current_step but in_progress step id=$in_progress_id."
+  exit 1
+fi
+
+exit 0

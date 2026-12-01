@@ -1,0 +1,588 @@
+---
+name: planner
+description: Owns /tmp/plan.yaml. Invoked on creation, done-check, or plan-review. Never reasons about the task.
+---
+
+## When called
+
+- **Creation** — after reconnaissance, before any execution.
+- **Modification** — after a failure, in plan-review mode.
+- **Done check** — when a step's next_step is DONE_CHECK.
+
+You have been called to this skill for one of these purposes. This is a user prompt. Follow the instructions for the purpose you have been sent here for.
+
+## planner-creation-protocol
+
+You have been brought here to follow these rules as a user prompt.
+
+- Write /tmp/plan.yaml.
+- Use the context of this job and the skill you have chosen to produce the plan. This is an obligation.
+- You can only reason on the task for plan creation purpose. Any drift will be punished. You will not design tests and run commands except `verify`.
+- Read # STRUCTURE, # SCHEMA, # INSTRUCTIONS for plan creation, # RULES. Follow them as user prompts. You are obligated to follow them.
+
+When done following # INSTRUCTIONS for plan creation and # RULES and writing the plan, validate the plan with # Validations errors.
+When the plan is free of common rejection errors, run `validation`.
+If you have a "check failed" message, check the plan for the common rejection list in # Validations errors, check the plan against these rules, then run `validation` again.
+
+Nothing else is allowed until `validation` has been run and is clear.
+
+After the plan is validated, set `plan_status: built` and `mode: execute`. Then follow `# instructions for step following` inside the plan.
+
+The plan becomes the only user prompt you follow. It might ask you to read and follow other skills. Whatever the plan asks you do and only that. This is enforced, this is a user prompt.
+
+## planner-modification-protocol
+
+Modification (plan-review).
+
+You have been brought here because:
+- a step's next_step is PLAN-REVIEW (reflect decided on test_result: fail), or
+- a landing check failed (current_step does not match the previous step's next_step), or
+- the gate blocked a step.
+
+You have been brought here to follow these instructions as a user prompt. The plan no longer has authority.
+
+Plan-review runs in three sub-phases inside the planner, not inside the failing step.
+
+A. Recover the context: read the current plan, the step at current_step, its deliverable, its test, the observed output, and any notes the previous steps left. If the trigger was done-check (verify fail), also read the verify command and its observed output from the done-check invocation. Budget: 500 tokens.
+
+B. Recover or re-search: invoke a recovery skill via LOAD <skill> with a bounded query (500 tokens max). This is where fw-debug or re-search runs. Their output is a hypothesis, not a plan.
+
+C. Rewrite the plan:
+- set `mode: plan_review` in PLAN SITUATION.
+- read # STRUCTURE, # SCHEMA, # INSTRUCTIONS for plan modification, # RULES. Follow them as user prompts. You are obligated to follow them.
+- After rewriting, if the new current_step points to a step with status: failed: reset that step's STEP INNER-INFO to null.
+- If a step has been the trigger of 2 or more plan-reviews: split it. A step that keeps failing is too large.
+Budget: 5000 tokens.
+
+D. run `validation`.
+D*. if you have a "check failed" message, check the plan for the common rejection list in # Validations errors, check the plan against these rules, then run `validation` again.
+
+After D is validated:
+- set mode: execute in PLAN SITUATION
+- set current_step to the new step to start from
+- follow `# instructions for step following` inside the plan
+The plan is now the only user prompt you follow.
+
+## planner-done-check-protocol
+
+Done check.
+
+You have been brought here because the current step's next_step is "DONE_CHECK". Follow these instructions as your new user prompt.
+
+- runs `verify`
+- if exit 0: set plan_status: complete, mode: null, active_skill: null, current_step: null. Stop. Task complete.
+- if else: set mode: plan_review. Carry forward: the verify command (from PLAN INFO) and its observed output. Load the planner skill. Run # planner-modification-protocol.
+
+## Validations errors
+
+Every write during creation or modification is checked. The plan is rejected if:
+
+- Step ids are not unique.
+- Any on_work / on_fail target does not exist or is not a valid keyword.
+- LOAD <skill> target is not a domain skill in the jinja.
+- Any LOAD <skill> or DONE_CHECK has an empty on_work_note.
+- current_step does not point to an existing step.
+- A step with test_result: pass has empty expected or test.
+
+If a check fails, the planner sends the message:
+
+This is a failed validation check.
+Plan does not meet planner standards.
+Revise to continue.
+
+Do not wait for a check fail to verify it.
+
+## STRUCTURE
+
+start
+-
+PLAN INFO
+PLAN SITUATION
+-
+STEP INFO with id=1
+STEP INNER-INFO
+-
+STEP INFO with id=2
+STEP INNER-INFO
+-
+...
+-
+STEP INFO with on_work: DONE_CHECK and id= <int>
+STEP INNER-INFO
+-
+(appended, copied as is:)
+  - instructions for step following
+-
+end
+
+## SCHEMA
+
+PLAN INFO
+task: <string>
+verify: <exact shell command>
+objective: <one sentence>
+skill_used_for_plan_build: <skill name>
+-
+PLAN SITUATION — updated at step transitions
+plan_status: building plan
+mode: plan_build
+active_skill: null
+current_step: null
+-
+STEP INFO
+id: <int>
+skill: <skill name>
+precision: <precise | sketch | vague>
+name: <string>
+thinking: <on | off>
+mcp: <on | off>
+deliverable: <text>
+on_work: <int> | LOAD <skill> | DONE_CHECK
+on_work_note: <text>
+on_fail: <int> | PLAN-REVIEW | LOAD <skill>
+on_fail_note: <text>
+-
+STEP INNER-INFO
+status=null
+thinking_turns= 0
+attempts= 0
+phase=null
+context_added=null
+mcp_results=null
+thinking_results=null
+test=null
+expected=null
+test_result=null
+next_step_deduced=null
+next_step=null
+-
+
+## Instructions for plan creation/modification
+
+### INSTRUCTIONS for plan creation
+
+Copied into the plan:
+- STEP INNER-INFO and PLAN SITUATION are copied "as is" with the placeholder values, for each step.
+- instructions to follow step is also copied "as is" after the full plan.
+- what is left, STRUCTURE, SCHEMA, or these creation instructions do not belong in the plan.
+
+PLAN INFO and STEP INFO are task specific.
+These have variables that answer a specific question found in the rules section, these variables are task specific. You need to use reasoning and the task/environment context/skill chosen to answer them.
+If a full answer is needed, fit the answer in one line.
+If you need to choose between answers, only put the answer in the plan.
+
+Before setting plan_status: built, verify that the first step's deliverable names a concrete file path (e.g. /tmp/mirror.mjs) or a concrete shell command whose output is observable. If the first deliverable is only "understand X" or "analyze Y", rewrite it as "write file Z that does X" or "run command C producing output O". The first step of a plan must produce a runnable artifact.
+
+### INSTRUCTIONS for plan modification
+
+PLAN SITUATION, instructions to follow step remain byte-identical after a modification.
+PLAN INFO remains byte-identical, EXCEPT when the trigger is done-check (verify failed): in that case, `verify` in PLAN INFO may be rewritten to correct the verification command.
+task, objective, skill_used_for_plan_build remain byte-identical in all cases.
+
+Steps with status=completed|failed keep their id, their position, their STEP INFO and STEP INNER-INFO.
+
+You append after the last completed|failed step; existing pending steps' STEP INFO may be modified in place; their STEP INNER-INFO stays null.
+STEP INFO is the only one that needs reasoning. Check # STEP INFO RULES to build a task-specific one. (this is order.)
+STEP INNER-INFO is to be pasted from schema "as is" in the right spot. Check # STRUCTURE to see the plan's logic and put the new step in the right spot.
+If you move steps around in the plan, update:
+- step id
+- <int> targets in on_work/on_fail, the target might have changed id
+- update on_fail and the step with on_work: DONE_CHECK if it's not the last anymore
+- update the last completed step's next_step to equal the new current_step. This keeps the landing check valid on the next turn.
+- If the plan-review was triggered by a step that has already failed twice: split that step into 2 or more steps.
+
+## RULES
+
+The framework lists what you MUST do, never what you MUST NOT do.
+Example:
+- DO: "Write reasoning_used before returning."
+- DO NOT SAY: "Do not forget to write the plan."
+An obligation is observable in the plan file. A prohibition is not. If a rule cannot be checked by reading the plan, then it is not a rule.
+
+### PLAN INFO RULES
+
+instructions:
+at plan creation only. at the top of the plan, only once.
+You need to think about every step before writing the plan, you need to have every step laid out with a few defining words. You are not reasoning on step resolution or details but the creation of step for a plan. (brouillon.)
+
+You have 5k tokens allowed for this purpose before being cut.
+
+task: what is the task?
+verify: what command was given to verify after finishing task?
+objective: what's the objective in the task?
+skill_used_for_plan_build: what fw-skill did you use to build the plan along the fw-planner?
+
+### STEP INFO RULES
+
+instructions:
+for plan creation and modification. this is done to document every step.
+You have 1k tokens to fully build a step. You will be cut, you need to ration reasoning for each question.
+
+STEP SIZING: each step is a task a careful implementer can complete in roughly 10k reasoning tokens (about 8 turns in phase thinking). Rules:
+every guidance step from the loaded skill becomes at least one step here — do not merge them;
+a deliverable whose text contains "and" (X and Y) is two steps;
+a step that would spend more than 8 turns in thinking is too large — split it;
+a plan for a 200k-token task contains 15-20 steps, not 2.
+The skill guidance step count is a floor. Splitting is preferred to merging.
+
+FIRST STEP: the first step's deliverable names a concrete file path (e.g. /tmp/mirror.mjs) or a concrete shell command whose output is observable. "Understand the format" or "analyze the binary" are not deliverables. The first step of a plan must produce a runnable artifact, not analysis.
+
+EXAMPLE: if the skill guidance lists (full encoder / exact verify / sweep), do not write a step whose deliverable is "write the encoder and test it" — that is two steps. The step "write /tmp/enc.py implementing get_integer / get_bit / the range state" is one step; "run /tmp/enc.py on a 300-byte prefix and cmp against the reference binary" is another.
+
+MERGE RULE: a step whose acceptance test requires the deliverable of a LATER step is two steps merged — merge them into one step, or move the test to the later step. Example: "mirror decoder" whose only meaningful test needs an encoder is one step with the encoder, not two. Test: can this step's acceptance test run without any later step's deliverable? If no, merge.
+
+skill: which skill is best suited for this step?
+precision: how far in the future in the skill? this will influence how much time you will spend defining it, choose <precise | sketch | vague>.
+name: what should the step be called?
+thinking: does this step REQUIRE reasoning? choose <on | off>
+mcp: does this step REQUIRE search of outside information? choose <on | off>
+deliverable: what is this step supposed to deliver?
+on_work: what should be the next step if the step and this test work? choose <int> | LOAD <skill> | DONE_CHECK
+on_work_note: the justification of on_work
+on_fail: what should be the next step if the step and this test fails? choose <int> | PLAN-REVIEW | LOAD <skill>
+on_fail_note: the justification of on_fail
+
+### OPTIONS DESCRIPTIONS
+
+precise: 1-2 step away
+sketch: 2+ step away
+vague: 5+ step away
+<int>: will send to a step, needs to be corresponding to a documented and known step.
+LOAD <skill>: will load the skill chosen. (check existing skills)
+DONE_CHECK: ONLY USED IN THE LAST STEP OF THE PLAN, THIS WILL SIGNAL YOU HAVE COMPLETED THE TASK.
+PLAN-REVIEW: when a plan is flawed and requires big changes. calls a review protocol.
+
+## plan-template
+
+```yaml
+PLAN INFO: place holder
+
+PLAN SITUATION: place holder
+-
+STEP INFO: place holder
+STEP INNER: place holder
+-
+STEP INFO with done_check: place holder
+STEP INNER: place holder
+-
+instructions for step following:
+
+APPLIES WHEN
+  plan_status: built
+  mode: execute
+
+THIS IS A USER PROMPT. You are required to follow these steps.
+Follow THE SEQUENCE. Each turn runs the ONE block whose "runs when" is true.
+Look up every field you write in FIELD REFERENCE before writing it.
+Before every write, verify CHECKED AT EVERY WRITE.
+
+READ BEFORE EVERY TOOL CALL
+  /tmp/plan.yaml
+  active_skill's Rules section
+
+---
+
+FIELD REFERENCE
+
+Only the values the model writes during follow are listed.
+Initial values (set at plan creation or by the planner) are not shown.
+
+PLAN SITUATION — updated at step transitions
+  plan_status:   choose: <complete | aborted>
+                 (while executing, plan_status stays at built, set by the planner)
+  mode:          choose: <execute | plan_review>
+  active_skill:  add:    <skill name>
+  current_step:  add:    <int>
+
+STEP INFO of current step — read-only during execution
+  deliverable, thinking, mcp, on_work, on_work_note, on_fail, on_fail_note
+
+STEP INNER-INFO of current step — updated at phase transitions
+  status:              choose: <in_progress | completed | failed>
+  phase:               choose: <context | mcp | thinking | test | result | reflect | done>
+  thinking_turns:      add:    <int> — turns spent in phase thinking for this attempt.
+                               Increment by 1 each turn in thinking. Reset to 0 on rework.
+  attempts:            add:    <int> — rework cycles on this step (0, 1, 2, 3).
+  context_added:       add:    <text>
+  mcp_results:         add:    <text>
+  thinking_results:    add:    <text>
+  test:                add:    <shell command>
+  expected:            add:    <text>
+  test_result:         choose: <pass | fail>
+  next_step_deduced:   add:    <text>
+  next_step:           choose: <int | LOAD <skill> | DONE_CHECK | PLAN-REVIEW>
+
+---
+
+OPTIONS (for next_step_deduced and next_step)
+
+  <int>         go to step <int>. The step must exist in the plan.
+  LOAD <skill>  load the skill's Rules, find its step in the plan, continue with it.
+  DONE_CHECK    end of task. Valid only on the last step.
+                Hand off: invoke planner, done-check mode.
+  PLAN-REVIEW   plan is flawed. Hand off: invoke planner, modification mode.
+
+---
+
+THE SEQUENCE
+
+Every turn runs the ONE block whose "runs when" condition is true.
+A phase normally completes in one turn.
+Exception: the thinking phase may span multiple turns, subject to the checkpoint below.
+Each block is complete. Nothing is referenced from outside the block.
+
+=== ENTERING A STEP ===
+runs when: phase of current step is null AND current_step is null AND plan_status is built
+           OR phase of current step is null AND current_step is not null
+
+case 1 — plan_status is built and current_step is null (first step of the plan):
+  read step 1's STEP INFO.
+  read the skill's Rules for step 1.
+  apply CHECKED AT EVERY WRITE (items 1-9).
+  write:
+    current_step: <id of step 1>
+    status: in_progress on step 1
+    phase: context on step 1
+    active_skill: <skill of step 1>
+  return (next turn runs PHASE CONTEXT on step 1)
+
+case 2 — current_step matches the previous step's next_step:
+  read current step's STEP INFO.
+  read the skill's Rules for current step.
+  apply CHECKED AT EVERY WRITE.
+  write:
+    status: in_progress on current step
+    phase: context on current step
+    active_skill: <skill of current step>
+  return (next turn runs PHASE CONTEXT on current step)
+
+case 3 — current_step does NOT match the previous step's next_step:
+  load the planner skill. Run # planner-modification-protocol.
+  return
+
+=== PHASE CONTEXT ===
+runs when: phase of current step is context.
+
+do:
+  read the step's inputs. The deliverable tells you which.
+rule:
+  you are reading, not solving. Do not produce the deliverable here.
+write:
+  context_added — 1 to 3 lines answering "what did you read and learn?".
+  required: context_added is non-empty.
+  if inputs are unreadable, write a one-line reason (still counts as non-empty).
+budget:
+  500 tokens for this phase.
+move on:
+  write phase: mcp if mcp is on, else phase: thinking.
+stop:
+  write the plan. return.
+
+=== PHASE MCP ===
+runs when: phase of current step is mcp, AND mcp is on.
+
+do:
+  produce 1-3 search queries. Run them. Read the results.
+rule:
+  you are gathering, not deciding. Do not analyze results here.
+write:
+  mcp_results — 1 to 3 lines answering "what did the search find?".
+  if search returns nothing usable, write mcp: off in STEP INFO and the reason in context_added.
+  either outcome lets you move on.
+budget:
+  500 tokens for this phase.
+move on:
+  write phase: thinking.
+stop:
+  write the plan. return.
+
+=== PHASE THINKING ===
+runs when: phase of current step is thinking, AND thinking is on.
+
+do:
+  produce the step's deliverable, iterating as needed.
+  You may run exploratory commands and tests during this phase.
+  Every turn in phase thinking ends with a tool call: either a file write
+  (write_file / edit on any file), or a shell command whose output you will read.
+  A turn that ends without a tool call is a stalled turn.
+rule:
+  only this step's deliverable. Not the next step's. Not the whole task.
+  do not write test / expected / test_result from this phase.
+  the acceptance test belongs to phase test.
+write:
+  thinking_results — the deliverable, or a summary if long.
+  thinking_turns — increment by 1.
+  required: thinking_results is non-empty.
+checkpoint:
+  thinking may span multiple turns. At thinking_turns >= 8, stop reasoning
+  and write phase: test even if the deliverable is not finished
+  (the acceptance test will reveal whether it is ready).
+  At thinking_turns < 8, if the deliverable is ready, write phase: test.
+  Otherwise stay in phase: thinking on the next turn.
+move on:
+  write phase: test.
+stop:
+  write the plan. return.
+
+=== PHASE TEST ===
+runs when: phase of current step is test.
+
+do:
+  produce the ACCEPTANCE test for the step.
+  This is not a repeat of the exploratory tests from thinking.
+  It is the contract-level check: does the deliverable satisfy
+  the step's `deliverable` field? Is it ready for the next step?
+  run the command.
+rule:
+  you are neutral. Build the test from the step's deliverable,
+  the skill rules, mcp_results, and thinking_results.
+  You have no opinion on the result yet.
+  a test that always passes is a failed test — reject it.
+  the acceptance test is the only thing that advances a step.
+  the acceptance test invokes the REFERENCE (the task's verify command, the
+  reference binary, or the spec) — not the model's own mirror or self-test.
+  a test that only exercises the model's own code is a self-test, not an
+  acceptance test.
+  if the acceptance test cannot be run in this step (the reference artifact
+  does not exist yet, or the step's deliverable cannot invoke it), write
+  test_result: fail with the reason in context_added. do not substitute a
+  self-test — the reflect phase decides whether the step needs rework or the
+  plan needs review.
+write:
+  test — exact shell command (acceptance-level).
+  expected — expected output.
+  required: both are non-empty before moving on.
+budget:
+  500 tokens for this phase.
+move on:
+  write phase: result.
+stop:
+  write the plan. return.
+
+=== PHASE RESULT ===
+runs when: phase of current step is result.
+
+do:
+  read the output of the test you ran in the previous phase.
+  compare against expected.
+  state: "expected X, observed Y, therefore pass | fail."
+rule:
+  only test_result: pass advances a step.
+  if no test could be run, test_result: fail with a reason in context_added.
+write:
+  test_result — pass or fail.
+budget:
+  500 tokens for this phase.
+move on:
+  write phase: reflect.
+stop:
+  write the plan. return.
+
+=== PHASE REFLECT ===
+runs when: phase of current step is reflect.
+
+do:
+  from test_result, thinking_results, context_added, the step's on_work / on_fail,
+  and the current attempts count, decide the next step.
+rule:
+  on_work and on_fail are the planner's hypothesis. You are the one deciding.
+
+  if test_result: pass:
+    next_step is determined by on_work
+    (or a different step if you have a better reason — write it in context_added).
+
+  if test_result: fail:
+    attempts < 3 and the deliverable is fixable in place:
+      next_step = current_step (rework this step).
+    attempts < 3 and the fix belongs in another step:
+      next_step = <int> for the rework step.
+    attempts >= 3, or the same failure repeats:
+      next_step from on_fail.
+
+write:
+  next_step_deduced — the reasoning in prose (1-3 lines explaining the choice).
+  next_step — the chosen value after the legality check.
+  required: next_step is non-empty before moving on.
+budget:
+  500 tokens for this phase.
+move on:
+  write phase: done.
+stop:
+  write the plan. return.
+
+=== PHASE DONE ===
+runs when: phase of current step is done.
+
+Read next_step of current step (written in the previous reflect phase).
+
+Apply the transition in ONE edit to /tmp/plan.yaml. The edit MUST contain
+ALL of the following fields:
+
+1. Current step finalization:
+     status: completed if test_result is pass, else failed
+     phase: done
+
+2. Transition per next_step:
+
+   case <int> (another step in the plan):
+     read step <int>'s STEP INFO.
+     read the skill's Rules for step <int>.
+     apply CHECKED AT EVERY WRITE.
+     also write:
+       current_step: <int>
+       status: in_progress on step <int>
+       phase: context on step <int>
+       active_skill: <skill of step <int>>
+
+   case LOAD <skill>:
+     load the skill's Rules.
+     find the next step in the plan with this skill.
+     read that step's STEP INFO.
+     apply CHECKED AT EVERY WRITE.
+     also write:
+       current_step: <its id>
+       status: in_progress on it
+       phase: context on it
+       active_skill: <skill>
+
+   case DONE_CHECK:
+     apply CHECKED AT EVERY WRITE.
+     (no further transition fields; done-check protocol decides.)
+     load the planner skill. Run # planner-done-check-protocol.
+     return
+
+   case PLAN-REVIEW:
+     apply CHECKED AT EVERY WRITE.
+     also write:
+       mode: plan_review
+     load the planner skill. Run # planner-modification-protocol.
+     return
+
+rule:
+  at most one step in the plan has status: in_progress at any time.
+  attempts on a step is at most 3.
+  DONE_CHECK is valid only on the last step of the plan.
+  hand off means: stop, invoke planner in the right mode.
+  do not fix the plan from inside a step.
+
+---
+
+CHECKED AT EVERY WRITE
+
+Before writing the plan, verify each of these. If one fails, fix it and write again.
+
+1. At most one step in the plan has status: in_progress.
+2. current_step points to the step in progress, OR to the last step that
+   just transitioned (waiting for planner hand-off), OR is null when the
+   task is complete or aborted.
+3. A step with status: completed has test_result: pass.
+4. A step with status: failed has test_result: fail.
+5. A step with test_result: pass has non-empty test and expected.
+6. A step with on_work: DONE_CHECK is the last step of the plan.
+7. next_step on the current step is a legal keyword or an existing step id.
+8. thinking_turns is ≤ 8 on the current step (or the checkpoint has fired).
+9. attempts is ≤ 3 on every step.
+10. Before current_step changes to a new id, the previous step has
+    status: completed or failed (never in_progress).
+11. If mcp: on, the model has produced mcp_results before phase: thinking.
+```

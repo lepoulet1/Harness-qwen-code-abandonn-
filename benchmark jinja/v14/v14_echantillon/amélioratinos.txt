@@ -1,0 +1,31 @@
+extraire le contenu des 17 jobs de v14_echantillon
+extraire le contenu disponible des mêmes jobs pour resume-tb21
+
+
+comparer pour les taches toutes réussites, quantités de tokens, chemin empreinté supérieur. 
+comparer pour les tâches ratés pour les deux, ou s'arrête le reasoning, lequel est supérieur, quelles améliorations doivent êtres apportés.
+
+j'imagine que l'augementation du imput token est du à l'utilisation du jinja, celui-ci à t'il porté préjudice à des moments? règle contre intuitive pour la tâche...
+je pense qu'il faut mettre les régles derrière des skills pour des types de trvaux différents: skill build, skill algorithme...
+modification du jinja pour qu'il ne dise plus que d'utiliser impérativement les skills en lien avec la tâche après l'avoir lu et compris quel type de tache c'est. il faut absolument que le jinja soit un positif pour toutes les taches, sans faire perdre des tokens/qualité à d'autres.
+
+efficacité token réduite depuis retiré hard stop 3000, ici sur les taches de réflexion ingérable. voir taches qui reussient pour les deux mais bien plus longues pour v14. = perte de performances.
+
+on peut voir que entre le resultat de ce /compile-compcert et celui de v14_qwen_coder, même jinja même tout, seul différence variabilité interne du modèle. mais passage de 14 à 40 minutes est inaceptable. il faut comprendre comment à fonctionné le resultat rapide et ajouter dans un skill build des infos générales (pour n'importe qu'elle tache de build) qui force le modèle à prendre la bonne voie 100% du temps. il faut rendres les bons resultats stables. 
+
+
+problemes des timeout : aucune optimisation pour utilisation/production d'algorithmes. pas d'amelioration notable (dans le resultat, mais thinking?). avec cpu=32 et 2x timeout, proprement coincé, erreur totale.
+
+resolution du exit code error.
+
+tache necessitant au modèle de dire je sais pas ( dna insert er raman) et de faire des recherches fail, il faut ajouter un skill pour cela.
+
+analyse winning-avg-corewars, j'aimerais avec vu du thinking savoir ce qu'il lui manquait, les lacunes pour valider la tache, si c'est fixable.
+
+encore une fois ici on compare les specs oui, mais plus important encore les thinking, on les critiques pour en sortir les lacunes et essayer de les patcher.
+
+si tu dois me contredire sur un de ces points, une meilleure façon de faire les choses n'hésite surtout pas à être franc et clair.
+
+il faut aussi réflechir et calculer la quantité de kv cache nécessaire au modèle au maximun. bridage lors du test? j'ai actuellement 110000, si je laisse comme ça et met batch tokens 8k ou 16k je peux augementer la vitesse. je n'ai pas besoin de plusieurs sequences, j'ai essayer pas suffisament de temps mort à prendre partie, timeout d'une des deux taches.
+
+réponds/adresse point par point sans rien oublier, (même si très long) je veux une analyse TOTALE des resultats. 

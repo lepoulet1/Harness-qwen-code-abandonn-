@@ -1,0 +1,57 @@
+
+
+>Graded interventions	Au lieu de block/allow, avoir 3 niveaux (warn / block / escalate)
+(4k tokens warn, 5k stop)
+
+
+>le framework doit dire : un step ne peut passer à completed que si test_result: pass. Pas de test = pas de transition.
+
+>Reformuler les interdictions en obligations. Des actions observables.
+
+>le meilleur "obligations. Des actions observables." = code.
+>Policy-as-code (CUGA)	Formaliser les règles du plan en code exécutable, pas en prose
+
+
+>Le signal de budget doit être dans le contexte, pas dans le plan
+
+
+
+>phase par step	context → mcp → thinking → test → result. Ordre fixe.
+>Budget par phase	500 (mcp) / 5000 (thinking) / 500 (test) / 500 (result)
+>reasoning_used par step	Cumulé, mis à jour à chaque turn (max/turn et max/step) comparé à un budget par step.
+>Transition step→step : Contractuelle. on_work/on_fail
+>Test obligatoire	expected et test , produit après le thinking du step.
+>Phase result	Force une décision : test_result, validation de on_work/on_fail
+
+>ajout de regles pour mcp/skill.
+>revoir l'intégration/contenu des tools de debug.
+>faire marcher le mcp.
+
+>Planner: Produit le framework, le plan devient USER PROMPT
+
+premier plan début choisit un skill.il ne faut pas qu'il produise l'ensemble du plan, si la moitié doit être fait avec un skill différent. plutôt dans chauqe skill il y'a des rampres ver sles autres skills qui permet de les mettres dans le plan avec précision sans les charger.
+
+>choix du skill pour l'étape en cours chargé (avec règles gardée dans le skill), et lors du passage à une étape avec un skill différent, changement de skill, donc de règles.
+creuser cette piste.
+
+
+chaque tour du modèle est :
+
+prise en charge du contexte +skill/rule choisit par on work/fail (le skill n'est plus que les regles et des consignes pour la production du plan chargé uniquement quand besoins), du budget, de la tache de ce step, des capacités thinking y/n, mcp y/n ...
+
+ensuite fait la tache. produit un test un resultat atttendu, et le lance.
+
+ensuite avec un budget cours, il doit réflechir si le resultat est considéré comme work/fail. >ce que les deux engendrent.
+
+puis les produires.
+
+
+>un fail devrai lancer une étapes de reflexion sur le plan, prise globale du contexte et plus de relfexion, et doit produire un plan modifié.
+>une réussite doit amener vers le prochain step.
+
+
+
+1.fw-debug devrait ne plus etre comme il était, mais comme le re-search qu'on a vu, ou : >un fail devrai lancer une étapes de reflexion sur le plan, prise globale du contexte et plus de relfexion, et doit produire un plan modifié. cela peut être skill spécifique. avec un ajout de mcp search avec skill specifique quand fail.
+
+
+7.le skill neutre donne le framework exacte pour produire le plan, les skills ne sont pas centrals, il guident la réflexion du plan en gros. le plan donne le framework de la pensée, donne la manière de faire notre tâche.

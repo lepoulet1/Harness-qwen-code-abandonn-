@@ -1,0 +1,71 @@
+pour un step
+
+steps:
+  - id: <int>
+    skill: <skill name>
+    precision: precise | sketch | vague
+    name: <string>
+    status: pending | in_progress | completed | failed
+    thinking: true | false
+    mcp: false | <rule name>
+    deliverable: <string>
+    expected: <string>
+    test: <shell command>
+    test_result: null | pass | fail
+    on_work: <int> | LOAD <skill> | DONE
+    on_work_note: <one phrase rationale>
+    on_fail: PLAN-REVIEW | RECOVERY <skill> | <int> | LOAD <skill>
+    on_fail_note: <one phrase rationale>
+    notes: <string>
+
+## le step jsute avant lancé doit avoir:
+
+id: <int>
+skill: <skill name>
+precision: precise (car le plus proche)
+name: <string>
+status: pending
+thinking: true or false
+mcp: true or false
+deliverable: ? pas sur
+on_work: <int> or LOAD <skill> or DONE
+on_fail: PLAN-REVIEW or RECOVERY <skill> or <int> or LOAD <skill>
+
+## doit être vide: 
+
+expected:
+test:
+test_result:
+notes:
+
+## Lancement.
+lecture du contexte
+mcp
+	Si mcp: true
+		-reasonning de 500 tokens sur quoi rechercher, s'aider de la zone mcp du skill chosit (recherche aidée à ajouter)
+		-production des commandes
+		-enregistrement des resultats dans le contexte
+	si mcp: false
+		-passer à l'étape suivante
+thinking
+	Si thinking: true
+		-reasonning de 5k tokens accordé pour réflechir sur la tache de ce step, 5k hard limit. prendre en compte les règles du skill chosit.
+	Si thinking: false
+		-passer à l'étape suivante, prendre en compte les règles du skill chosit.
+test
+	obligatoire: 
+		-tu es neutre, tu as 500 tokens budget pour produire un test sur les informations gagnés lors de ce step: skill infos, mcp infos, reasonning. tu dois donner un expected result.
+		-production du test
+resultat
+	obligatoire:
+		-500 tokens budget, tu est neutre, tu as acces à la réflexion pour la production du test, le resultat attendu, le resultat du test. il faut decider si le resultat du test est acceptable et attendu, si le test est bidon: si oui fail sinon work. puis valider/modifer le choix d'action en fonction du resultat choisit. s'aider/verifier le suibit des regles du skill choisit. 
+		-donne work/fail, modifie ou valide l'action de work/fail.
+		-rempli note.
+
+
+		
+
+
+
+
+

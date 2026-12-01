@@ -1,0 +1,137 @@
+
+instructions for plan creation/modification.
+
+PLAN FRAMEWORK TO FOLLOW:
+
+start
+---
+PLAN INFO
+PLAN SITUATION
+---
+STEP INFO with id=1
+STEP INNER-INFO
+---
+STEP INFO with id=2
+STEP INNER-INFO
+---
+STEP INFO with on_work: DONE_CHECK and id=3
+STEP INNER-INFO
+---
+INSTRUCTIONS   #(ce fichier + step following qui n'existe pas encore)
+RULES          #(pour plan creation/modification, en partie dans ce fichier + pour step following)
+---
+end
+
+SCHEMA :
+
+PLAN INFO
+task: <string>
+verify: <exact shell command>
+objective: <one sentence>
+skill_used_for_plan_build: <skill name>
+---
+PLAN SITUATION
+plan_status: building plan           	
+mode: plan_build             		
+active_skill: null  			
+current_step: null             		
+---	
+STEP INFO
+id: <int>
+skill: <skill name>
+precision: <precise | sketch | vague>
+name: <string>
+thinking: <on | off>
+mcp: <on | off>
+deliverable: <text>
+on_work: <int> | LOAD <skill> | DONE_CHECK
+on_work_note: <text>
+on_fail: <int> | PLAN-REVIEW | LOAD <skill>
+on_fail_note: <text>
+---
+STEP INNER-INFO
+status=null 
+step_thinking budget=null                                          
+phase=null	
+context_added=null
+mcp_results=null
+thinking_results=null
+test=null
+expected=null
+test_result=null
+next_step_deduced=null
+---
+
+
+RULES/INSTRUCTIONS for plan creation.
+
+copied "as is" from the yaml.
+STEP INNER-INFO,PLAN SITUATION are copied "as is" with the place holder values, for each step.
+RULES,ISNTRUCTIONS are also copied "as is". after the full plan.
+
+PLAN INFO and STEP INFO are task specific.
+these have variables that answers a specific question found in the rules section, these variables are task specific. you need to use reasonning and the task/environement context/skill choosen to answer them.
+if an full answer is needed, fit the answer in one line.
+if you need to choose between answers, only put the answer in the plan.
+
+
+RULES/INSTRUCTIONS for plan modification.
+
+PLAN INFO,PLAN SITUATION,RULES and INSTRUCTIONS remain byte-identical after a modification.
+Steps with status=completed|failed keep their id, their position, their STEP INFO and STEP INNER-INFO.
+
+you append after the last completed|failed step ; existing pending steps' STEP INFO may be modified in place ; their STEP INNER-INFO stays null.
+STEP INFO is the only one that needs reasonning. check STEP INFO in rules to build a task specific one.
+(this is order).
+STEP INNER-INFO is to be pasted from schema "as is" in the right spot . check the PLAN FRAMEWORK TO FOLLOW to see the plan's logic and put the new step in the right spot.
+if you move steps around in the plan, update: 
+-step id.
+-<int> targets in on_work/on_fail, the target might have changed id.
+-on_fail and the step with on_work: DONE_CHECK if it's not the last anymore.
+
+
+RULES:
+
+The framework lists what you MUST do, never what you MUST NOT do. 
+	Example:	
+	-DO: "Write reasoning_used before returning."	
+	-DO NOT SAY: "Do not forget to write the plan."
+	An obligation is observable in the plan file. A prohibition
+	is not. If a rule cannot be checked by reading the plan,then it is not a rule.
+---
+PLAN INFO
+instructions:
+at plan creation only. at the top of the plan, only once.
+you need to think about every steps before writing the plan, you need to have every step layed out with a few defining words. you are not reasonning on step resolution or details but the creation of step for a plan. (brouillon.)
+
+you have 5k tokens allowed for this purpose before being cut.
+task: what is the task?
+verify: what command was given to verify after finishing task?
+objective: what's the objective in the task?
+skill_used_for_plan_build: what fw-skill did you used to build the plan along the fw-planner? 
+---
+STEP INFO
+instructions:
+for plan creation and modification. this is done to document every step.
+you have 1k token to fully build a step. you will be cut, you need to ration reasonning for each questions.
+
+skill: which skill is best suited for this step?
+precision: how far in the future in the skill? this will influence how much time you will spend defining it, choose <precise | sketch | vague>.
+name: what should the step be called?
+thinking: does this step REQUIRES reasonning? choose <on | off>
+mcp: does this step REQUIRES search of outside information? choose <on | off>
+deliverable: what is this step supposed to deliver?
+on_work: what should be the next step if the step and this test work? choose <int> | LOAD <skill>  | DONE_CHECK
+on_work_note: the justification of on_work
+on_fail: what should be the next step if the step and this test fails? choose <int> | PLAN-REVIEW | LOAD <skill> 
+on_fail_note: the justification of on_fail
+---
+to choose between options, these are options description.
+precise: 1/2 step away
+sketch: 2+ step away
+vague: 5+ step away
+<int>: will send to a step, needs to be corresponding to a documented and know step.
+LOAD <skill>: will load the skill chosen. (check existing skills)
+DONE_CHECK: ONLY USED IN THE LAST STEP OF THE PLAN, THIS WILL SIGNAL YOU HAVE COMPLETED THE TASK.
+PLAN-REVIEW: when a plan is flawed and requires big changes. calls a review protocol.
+---

@@ -1,0 +1,165 @@
+v20
+/opt/qwen-skills/v20/
+  jinja.txt              
+  planner/SKILL.md
+  fw-reverse/SKILL.md
+  fw-convert/SKILL.md
+  _lib/
+    gate.sh
+    probe.sh
+/home/user/qwen-skills/v20/planner/SKILL.md
+/home/user/qwen-skills/v20/fw-convert/SKILL.md
+/home/user/qwen-skills/v20/fw-reverse/SKILL.md
+/home/user/qwen-skills/v20/jinja.txt
+/home/user/qwen-overlay/host-network.yaml
+/home/user/qwen-workspace-settings/settings.json
+/home/user/qwen-skills/v20/_lib/gate.sh
+/home/user/qwen-overlay/harbor-agents/qwen_patched.py
+
+/home/user/qwen-reasoning-proxy.js
+/home/user/vLLM-2080Ti-Definitive-v2/profiles/templates/qwen-froggeric-v22.5.jinja
+
+
+
+
+{"enable_thinking":true,"reasoning_effort":"low","preserve_thinking": false}
+
+harbor run \
+  --config ~/tb-analysis/configs/test_v7_short.yaml \
+  --jobs-dir /home/user/jobs \
+  -d terminal-bench/terminal-bench-2-1 \
+  -i "*write-compressor" \
+  --job-name v20_pilot \
+  --agent qwen-coder \
+  --model Qwen3.8-27B-INT4-RedHat \
+  --ak api_key=dummy \
+  --ak base_url=http://localhost:8000/v1 \
+  --mcp-config /home/user/searxng-mcp.json \
+  --ae SEARXNG_URL=http://localhost:32768 \
+  --ae QWEN_CODE_LEGACY_MCP_BLOCKING=1 \
+  --ak prompt_template_path=/home/user/qwen-skills/v20/jinja.txt \
+  --cpus limit \
+  --override-cpus 32 \
+  --n-concurrent 1 \
+  --agent-timeout-multiplier 2.0 \
+  --extra-docker-compose /home/user/qwen-overlay/host-network.yaml
+
+sudo extract-v20 v20.1
+
+ancien:
+user@DEBIAN-LLM:~$ cat /home/user/qwen-overlay/host-network.yaml
+services:
+  main:
+    network_mode: host
+    cpuset: "0-31"
+    mem_limit: 24g
+    volumes:
+      - /home/user/qwen-overlay/nproc:/usr/local/bin/nproc:ro
+      - /home/user/qwen-skills:/opt/qwen-skills:ro
+      - /home/user/qwen-skills:/root/.qwen/skills:ro
+      - /home/user/qwen-workspace-settings:/app/.qwen:rw
+      - /home/user/qwen-hook-debug:/var/hook-debug:rw
+
+ en
+
+user@DEBIAN-LLM:~$ cat /home/user/qwen-overlay/host-network.yaml
+services:
+  main:
+    network_mode: host
+    cpuset: "0-31"
+    mem_limit: 24g
+    volumes:
+      - /home/user/qwen-overlay/nproc:/usr/local/bin/nproc:ro
+      - /home/user/qwen-skills/v20:/opt/qwen-skills:ro
+      - /home/user/qwen-skills/v20:/root/.qwen/skills:ro
+      - /home/user/qwen-workspace-settings:/app/.qwen:rw
+      - /home/user/qwen-hook-debug:/var/hook-debug:rw
+
+ancien setting;json
+user@DEBIAN-LLM:~$ cat /home/user/qwen-workspace-settings/settings.json
+{
+  "tools": {
+    "todoWrite": { "enabled": true }
+  },
+  "skills": {
+    "directories": ["/opt/qwen-skills"]
+  },
+  "hooks": {
+    "TodoCreated": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash /opt/qwen-skills/_lib/mark-plan-created.sh",
+            "name": "mark-plan-created",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "write_file|edit|multi_edit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash /opt/qwen-skills/_lib/gate-universal.sh",
+            "name": "universal-write-gate",
+            "timeout": 10
+          }
+        ]
+      },
+      {
+        "matcher": "^run_shell_command$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash /opt/qwen-skills/_lib/gate-universal.sh shell",
+            "name": "universal-shell-gate",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "^run_shell_command$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash /opt/qwen-skills/_lib/mark-verified.sh",
+            "name": "mark-verified",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  },
+  "$version": 4
+}
+
+nouveau:
+{
+  "tools": {
+    "todoWrite": { "enabled": true }
+  },
+  "skills": {
+    "directories": ["/opt/qwen-skills"]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "write_file|edit|multi_edit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash /opt/qwen-skills/_lib/gate.sh",
+            "name": "v20-write-gate",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  },
+  "$version": 4
+}

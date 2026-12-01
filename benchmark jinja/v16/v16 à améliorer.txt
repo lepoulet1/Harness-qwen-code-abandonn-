@@ -1,0 +1,31 @@
+compile-compcert
+
+Diagnostic : les 55 steps supplémentaires sont presque tous environnementaux (versions d'outils, URLs, dune, OCAMLFIND_CONF). Aucun n'est causé par v16. Mais le framework aurait pu guider plus tôt : fw-build devrait dire « extraire les contraintes de version du configure et les respecter, ne jamais utiliser -ignore-*-version — si l'outil installé est hors plage, construire la bonne version ».
+
+dna-insert
+
+fw-convert demande de « vérifier avec la commande exacte ». Mais ici, le critère de succès de la tâche n'est pas une commande shell — c'est une propriété du design (les primers produisent l'output via Q5). L'agent a choisi un verify_cmd faible : grep -c '' /app/primers.fasta (compte les lignes). Le hook mark-verified.sh l'a accepté et aurait posé first_verified=1 si le run avait continué.
+Aucun framework ne dit « pour une tâche de conception, simule le mécanisme, pas seulement les contraintes ».
+
+
+logique des hooks.
+
+Agent veut appeler write_file
+PreToolUse matcher "write_file" → gate.sh fw-convert
+si exit 0 → l'outil s'exécute, silencieux
+sinon exit 2 → l'outil est BLOQUÉ, stderr renvoyé au modèle
+              
+
+Agent appelle run_shell_command
+PostToolUse matcher "Bash" → mark-verified.sh
+si command == verify_cmd déclaré ET exit 0
+sinon exit 0 silencieux
+
+hors l'outil shell apparaît sous le nom run_shell_command ? (pas bash)
+
+
+mark-verified.sh exige l'égalité stricte
+Or les agents composent toujours la commande de vérification avec d'autres.
+>instrumenter les hooks avec un marqueur inconditionnel
+
+Prérequis : jq doit être installé dans le container. Le résumé v16 le mentionnait (sudo apt-get install -y jq). À vérifier dans l'overlay de build — si absent, mark-verified.sh sort silencieusement à cause des 2>/dev/null sur les appels jq.

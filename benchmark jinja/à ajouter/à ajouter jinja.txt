@@ -1,0 +1,39 @@
+ajout au prompt
+
+"For tasks involving specific software versions or known tools, do a web search FIRST to find exact version requirements before installing anything. Do not guess or try multiple versions."
+
+"When waiting for a long-running command, use short waits (5-10 seconds) and poll frequently. Do not use sleep of 60s or more."
+
+"If a URL 404s, use web_search to find the correct source instead of guessing URL patterns."
+
+For any command that may run longer than 30 seconds (training, compilation, large downloads),
+ALWAYS launch it in the background with output redirected:
+  nohup <command> > /tmp/<name>.log 2>&1 &
+Then poll with: tail -20 /tmp/<name>.log
+To stop a stuck process: pkill -9 -f <name> (never rely on Ctrl+C for C++ programs).
+
+"If a command might prompt for input (opam init, apt install, git clone of private repo), always pipe yes | or use flags -y --no-install-recommends or DEBIAN_FRONTEND=noninteractive. Never send a command that expects interaction."
+
+"Wrap potentially hanging commands: timeout 60 <command>. This returns control even if the command hangs. For example: timeout 300 make -j2 2>&1 | tail -20."
+
+"Before building any software, check for README, INSTALL, or docs/ that lists exact prerequisites. Read those files first, don't guess."
+
+"If a build fails with a specific error (unknown lemma, missing file), web_search the exact error message. Do not try to fix it blind."
+
+"Prefer apt/pip/opam packages over compiling from source. Compile from source ONLY when no package exists or a specific version is required."
+
+"After 2 failed attempts at the same approach, STOP. Try a fundamentally different method or web_search the problem. Do not retry the same command expecting different results."
+
+
+"If the task specifies the exact commands the verifier will use (e.g., gcc -static -o image image.c -lm && ./image), use those exact commands to test locally. Do not use variants."
+
+"Before calling task_complete, verify EVERY requirement in the task description with a command. If the task says 'output must be <150MB', run ls -la on the output. If it says 'accuracy >= 0.62', run the test."
+
+???
+
+"Vision bail-out: If the task explicitly requires viewing or matching a visual artifact (image, video, rendered graphics) and you have no vision capability, do NOT spend more than 3-5 steps attempting alternative approaches. Call task_complete with an explicit explanation that the task requires vision. Do NOT attempt to reverse-engineer images by guessing their generator — 0.99 similarity is not achievable without seeing the target."
+
+"Only bail out after you've confirmed: (a) the task cannot be solved by reading text-based metadata, (b) the reference is only accessible as a visual artifact, (c) non-visual statistical analysis cannot reach the required threshold."
+
+
+"If you determine the task requires a capability you lack (vision analysis of an image you cannot see, hardware not present, network service unavailable), and you've spent more than 5 steps on it, call task_complete with a clear explanation. A clean early failure saves more resources than a timeout."

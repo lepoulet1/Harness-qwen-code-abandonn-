@@ -1,0 +1,54 @@
+v13; ajout de
+ --cpus limit \
+  --memory limit \
+nécessaire pour faire fonctionner les overrides.
+
+ --agent-timeout-multiplier 2.0 \
+pour tester le stop automatique de qwencode
+
+jinja edit:
+
+# Web Search Tool
+
+Call the MCP tool as `{"name": "searxng_web_search", "arguments": {"query": "..."}}`,
+or fallback to `curl -s "http://localhost:32768/search?q=<query>&format=json"`.
+
+## When to call it
+
+- At the start: verify tool versions, build approach, package names.
+- On any error you don't recognize: search the exact error string.
+- On any unknown: version, URL, download link, API.
+
+## Rules
+
+1. Never assume a version, URL, error meaning, or package name. Search first.
+2. Once committed to an approach, do not reconsider unless it fails.
+3. When the success criteria are met and verified, STOP. No extra loops.
+
+
+
+
+>>>>
+rm -rf /home/user/jobs/v13_qwen_coder
+
+harbor run \
+  --config ~/tb-analysis/configs/test_v7_short.yaml \
+  --jobs-dir /home/user/jobs \
+  -d terminal-bench/terminal-bench-2-1 \
+  -i "*compile-compcert" \
+  --job-name v13_qwen_coder \
+  --agent qwen-coder \
+  --model Qwen3.8-27B-INT4-RedHat \
+  --ak api_key=dummy \
+  --ak base_url=http://localhost:8000/v1 \
+  --mcp-config /home/user/searxng-mcp.json \
+  --ae SEARXNG_URL=http://localhost:32768 \
+  --ae QWEN_CODE_LEGACY_MCP_BLOCKING=1 \
+  --ak prompt_template_path=/home/user/qwen-prompt.jinja \
+  --cpus limit \
+  --memory limit \
+  --override-cpus 16 \
+  --override-memory-mb 16384 \
+  --agent-timeout-multiplier 2.0 \
+  --extra-docker-compose /tmp/host-network.yaml
+

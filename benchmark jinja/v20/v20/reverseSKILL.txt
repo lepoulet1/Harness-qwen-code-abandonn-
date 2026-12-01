@@ -1,0 +1,65 @@
+user@DEBIAN-LLM:~$ user@DEBIAN-LLM:~$ cat /home/user/qwen-skills/v20/fw-reverse/SKILL.md
+---
+name: fw-reverse
+description: Understand a format, protocol, or binary by reading its source.
+---
+
+## When called
+
+- **Planning** — the framework is chosen by the jinja for a task
+  whose input format is undocumented.
+- **Execution** — the current step of /tmp/plan.yaml has
+  `skill: fw-reverse`.
+- **Recovery** — a fail occurred, plan-review invokes fw-reverse.
+
+## Rules
+
+Read at every turn where fw-reverse is the active skill.
+
+- Read the source verbatim. Do not reason from memory. Extract
+  state variables, call order, bit/byte conventions.
+- Do not derive the inverse by algebra. Mirror the code.
+- Never report "impossible" or "does not fit" from inspection.
+  Simulate. Find an interpreter with:
+
+      which node python3 perl 2>/dev/null
+
+  Use the first that exists.
+- A small-prefix failure has two kinds:
+
+        -Format misunderstanding: the mirror decodes garbage.
+        Re-read the source, propose PLAN-REVIEW.
+
+        -Encoding bug in the mirror's inverse: the mirror is right,
+        the encoder is wrong. Fix locally, do not invoke PLAN-REVIEW.
+
+## Plan guidance
+
+Used by the planner at creation.
+
+Steps, in order:
+
+1. **State-machine summary.** ≤10 lines. Every state, every
+   transition. Test: small input with a predictable decode path,
+   byte-compare against the reference decoder.
+2. **Small-prefix test.** Mirror the decoder for a few operations.
+   Test: encode or mirror the prefix, decode with the reference,
+   byte-compare.
+
+If the task is produce-only after understanding, the last step's
+`on_work` is `LOAD fw-convert`.
+
+`on_fail` of any step: `PLAN-REVIEW`.
+
+## Recovery
+
+When invoked in plan-review after a fail:
+
+- Re-read the source, the search results, the failing output.
+- Name the class of the encoder/format again.
+- If the class is identified with a canonical algorithm, propose
+  a new step that uses it.
+- Do not propose rewriting the mirror unless the class is
+  confirmed misunderstood.
+
+Propose a modified plan to the planner.

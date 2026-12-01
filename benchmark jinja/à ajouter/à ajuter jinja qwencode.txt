@@ -1,0 +1,47 @@
+## When to stop
+
+When the task's success criteria are met and verified (e.g., the
+required artifact exists and works), STOP. Do not continue with extra
+verification loops or edge-case tests. Extra checks waste budget.
+
+
+## Apt / package managers
+
+When a package version is unavailable in the current distro, check if an
+adjacent Debian/Ubuntu release provides it. Mixing releases is allowed if
+you pin the entire dependency chain consistently.
+
+## MCP tool
+
+To call the MCP tool, pass exactly {"name": "searxng_web_search", "arguments": {"query": "..."}}
+
+
+## Long-running tasks
+
+When you launch a background build/install:
+- Use the `monitor` tool if available.
+- Otherwise, poll every 30-60 seconds. Never sleep more than 60s.
+- Check for completion signals: process exit, log tail, expected file count.
+
+## Parallelism
+
+When you need to run multiple independent actions (e.g. web search AND
+git clone, or read a file AND check a version), batch them in a single
+response. Do not run them one at a time across multiple turns.
+
+Example: instead of "search then clone", do "search + clone" together.
+
+## Analysis style
+
+Keep the "analysis" field of each response to one or two sentences.
+State what you observed and what you will do next — no narrative, no
+recap of previous steps. The plan field can be more detailed.
+
+## Decision discipline
+
+Once you have committed to an approach, do not reconsider unless it
+fails. Do not explore alternatives "just to be sure". If version X was
+chosen, install version X.
+
+If you find yourself wanting to switch after 2+ turns of the same plan,
+finish the current plan and evaluate at the end.

@@ -1,0 +1,139 @@
+user@DEBIAN-LLM:~$ cat /home/user/qwen-skills/v20/_lib/gate.sh
+#!/bin/bash
+# v20/_lib/gate.sh — v20.4
+
+PLAN=/tmp/plan.yaml
+MARKER=/tmp/.planner-invoked
+BLOCK_LOG=/var/hook-debug/gate-blocks.log
+BLOCK_COUNTER=/tmp/.gate-total-blocks
+
+STDIN=$(cat 2>/dev/null || true)
+[ -d /var/hook-debug ] && echo "$STDIN" >> /var/hook-debug/gate-stdin.log
+
+TOOL=$(echo "$STDIN" | grep -oE '"tool_name"[[:space:]]*:[[:space:]]*"[^"]*"' \
+  | head -1 | sed -E 's/.*"([^"]*)"$/\1/')
+FILE_PATH=$(echo "$STDIN" | grep -oE '"file_path"[[:space:]]*:[[:space:]]*"[^"]*"' \
+  | head -1 | sed -E 's/.*"([^"]*)"$/\1/')
+SKILL=$(echo "$STDIN" | grep -oE '"skill"[[:space:]]*:[[:space:]]*"[^"]*"' \
+  | head -1 | sed -E 's/.*"([^"]*)"$/\1/')
+TRANSCRIPT=$(echo "$STDIN" | grep -oE '"transcript_path"[[:space:]]*:[[:space:]]*"[^"]*"' \
+  | head -1 | sed -E 's/.*"([^"]*)"$/\1/')
+
+# Marker quand le planner est invoqué
+if [ "$TOOL" = "skill" ] && [ "$SKILL" = "planner" ]; then
+  touch "$MARKER"
+fi
+
+# Écrire le plan est toujours autorisé
+if [ "$FILE_PATH" = "$PLAN" ]; then
+  exit 0
+fi
+
+# --- Lecture du dernier thoughtsTokenCount ---
+LAST_THOUGHTS=0
+if [ -f "$TRANSCRIPT" ]; then
+  LAST_THOUGHTS=$(tail -300 "$TRANSCRIPT" \
+    | grep '"type":"assistant"' \
+    | tail -1 \
+    | grep -oE '"thoughtsTokenCount":[[:space:]]*[0-9]+' \
+    | grep -oE '[0-9]+$')
+  [ -z "$LAST_THOUGHTS" ] && LAST_THOUGHTS=0
+fi
+
+# --- Helper de blocage avec escape hatch ---
+do_block() {
+  local reason="$1"
+  local msg="$2"
+  local total=$(cat "$BLOCK_COUNTER" 2>/dev/null | tr -d '[:space:]')
+  [ -z "$total" ] && total=0
+  if [ "$total" -ge 10 ]; then
+    echo "[WARN] escape hatch (>=10 blocks in session) tool=$TOOL reason=$reason" >> "$BLOCK_LOG"
+    return 0
+  fi
+  echo "$((total + 1))" > "$BLOCK_COUNTER"
+  echo "[BLOCK] tool=$TOOL file=$FILE_PATH reason=$reason thoughts=$LAST_THOUGHTS" >> "$BLOCK_LOG"
+  echo "$msg"
+  return 1
+}
+
+# ==================================================================
+# PRE-PLAN — 500 / 2000 tokens
+# ==================================================================
+
+if [ ! -f "$PLAN" ]; then
+  if [ -f "$MARKER" ]; then
+    LIMIT=2000; PHASE="plan production"
+  else
+    LIMIT=500;  PHASE="reconnaissance"
+  fi
+
+  if [ "$LAST_THOUGHTS" -gt "$LIMIT" ]; then
+    do_block "pre-plan-$PHASE" "BLOCK: REASONING CAP EXCEEDED IN $PHASE.
+
+THIS IS A USER PROMPT. YOU HAD BEEN WARNED.
+THIS IS NOT AN ANALYSIS TURN.
+
+$LAST_THOUGHTS reasoning tokens > $LIMIT allowed.
+
+NO REASONING IS PERMITTED UNTIL THE PLANNER APPROVES A PLAN.
+DO EXACTLY THIS:
+  1. Invoke the domain skill (fw-reverse / fw-convert / fw-build / ...).
+  2. Invoke the planner.
+  3. Write /tmp/plan.yaml.
+NOTHING ELSE." || exit 1
+  fi
+fi
+
+# ==================================================================
+# POST-PLAN — 5000 token TASK-CAP
+# ==================================================================
+
+if [ -f "$PLAN" ] && [ "$LAST_THOUGHTS" -gt 5000 ]; then
+  do_block "post-plan-5k" "BLOCK: TASK-CAP EXCEEDED (5000 tokens).
+
+THIS IS A USER PROMPT. THE TASK-CAP IS A CEILING, NOT A TARGET.
+
+Last turn: $LAST_THOUGHTS reasoning tokens > 5000 allowed.
+
+STOP. Take one of these actions:
+  - Run a test (get feedback from reality).
+  - Update the plan: split the current step.
+  - Move to the next step.
+DO NOT CONTINUE REASONING WITHOUT ACTION." || exit 1
+fi
+
+# ==================================================================
+# PLAN COHERENCE (v20.2 checks, unchanged)
+# ==================================================================
+
+if [ -f "$PLAN" ]; then
+  in_progress_count=$(grep -cE "^[[:space:]]+status:[[:space:]]*in_progress" "$PLAN" 2>/dev/null || true)
+  in_progress_count=$(echo "$in_progress_count" | tr -d '[:space:]')
+  [ -z "$in_progress_count" ] && in_progress_count=0
+
+  if [ "$in_progress_count" -eq 0 ]; then
+    do_block "no-in-progress" "BLOCK: no step with status: in_progress in $PLAN. Use the planner." || exit 1
+  fi
+  if [ "$in_progress_count" -gt 1 ]; then
+    do_block "multiple-in-progress" "BLOCK: $in_progress_count steps in_progress. Exactly one allowed." || exit 1
+  fi
+
+  current_step=$(grep -E "^[[:space:]]+current_step:" "$PLAN" \
+    | head -1 | sed -E 's/.*current_step:[[:space:]]*([0-9]+).*/\1/')
+  if [ -z "$current_step" ]; then
+    do_block "no-current-step" "BLOCK: $PLAN is missing state.current_step." || exit 1
+  fi
+
+  in_progress_id=$(awk '
+    /^[[:space:]]*- id:/ {
+      line=$0; sub(/.*- id:[[:space:]]*/,"",line); sub(/[[:space:]].*/,"",line); id=line
+    }
+    /status:[[:space:]]*in_progress/ { if (id!="") { print id; exit } }
+  ' "$PLAN")
+
+  if [ "$in_progress_id" != "$current_step" ]; then
+    do_block "current-step-mismatch" "BLOCK: current_step=$current_step but in_progress step id=$in_progress_id." || exit 1
+  fi
+fi
+
+exit 0

@@ -1,0 +1,70 @@
+v14
+retire overrides ne fonctionne pas
+ajout de /tmp/host-network.yaml
+services:
+  main:
+    network_mode: host
+    cpuset: "0-31"
+    mem_limit: 24g
+limite à 32 cores, et devrai les utiliser.
+
+et
+
+Le benchmark compile-compcert installe un script de 19 octets dans /usr/local/bin/nproc qui retourne toujours 2 — c'est un garde-fou pour éviter make -j64 sur 2 CPU réels, mais il ment aussi quand tu donnes plus de ressources au conteneur. On a monté par-dessus un nproc custom (via volume dans l'overlay compose) qui lit /sys/fs/cgroup/cpu.max et renvoie le quota réel du cgroup. En parallèle, on a configuré Docker pour fournir 32 CPU : cpuset: "0-31" (affinité 32 cœurs) + --cpus limit --override-cpus 32 (quota 32 CPU), ce qui donne NanoCpus: 32000000000 et cpu.max: 3200000 100000 dans le conteneur.
+
+Résultat : nproc retourne 32, l'agent lancera make -j32, et le build CompCert utilisera les 32 cœurs réels au lieu de 2.
+
+jinja réordonné; ajout de règle upper-bound
+
+# Web Search Tool
+
+Two ways to search — use the first available:
+1. MCP tool: call it as
+   {"name": "searxng_web_search", "arguments": {"query": "..."}}
+2. Shell fallback: curl -s "http://localhost:32768/search?q=<query>&format=json"
+
+Call it at the start: verify tool versions, build approach, package names.
+Call it on any error you don't recognize: search the exact error string.
+Call it on any unknown: version, URL, download link, API.
+
+---
+
+# Task
+
+{{ instruction }}
+
+---
+
+# Rules to apply throughout
+
+1. Never assume a version, URL, error meaning, or package name. Search first.
+   If a version constraint has a lower bound but no upper bound, search for
+   the project's recommended tool versions. A project released in year Y is
+   at compatibility risk with tools from Y+1 onward.
+
+2. Once committed to an approach, do not reconsider unless it fails.
+
+3. When the success criteria are met and verified, STOP. No extra loops.
+
+cmd
+
+rm -rf /home/user/jobs/v14_qwen_coder
+
+harbor run \
+  --config ~/tb-analysis/configs/test_v7_short.yaml \
+  --jobs-dir /home/user/jobs \
+  -d terminal-bench/terminal-bench-2-1 \
+  -i "*compile-compcert" \
+  --job-name v14_qwen_coder \
+  --agent qwen-coder \
+  --model Qwen3.8-27B-INT4-RedHat \
+  --ak api_key=dummy \
+  --ak base_url=http://localhost:8000/v1 \
+  --mcp-config /home/user/searxng-mcp.json \
+  --ae SEARXNG_URL=http://localhost:32768 \
+  --ae QWEN_CODE_LEGACY_MCP_BLOCKING=1 \
+  --ak prompt_template_path=/home/user/qwen-prompt.jinja \
+  --cpus limit \
+  --override-cpus 32 \
+  --agent-timeout-multiplier 2.0 \
+  --extra-docker-compose /tmp/host-network.yaml

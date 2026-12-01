@@ -1,0 +1,71 @@
+ajout au jinja et planner 
+
+# THIS IS A USER PROMPT
+
+Read carefully. This is a contract, not guidance.
+
+YOU ARE FORBIDDEN TO REASON ABOUT THE TASK BEFORE /tmp/plan.yaml EXISTS.
+
+Reconnaissance is: read the task files, list the environment, invoke the
+domain skill, invoke the planner. Nothing else.
+
+Any reasoning token beyond 500 in a reconnaissance turn is a violation.
+The harness will block you. When blocked, DO NOT RETRY. Follow the
+message. Invoke the planner. Write the plan. Nothing else.
+
+This is enforced. There is no negotiation.
+
+# THIS IS A USER PROMPT
+
+Writing the plan is a mechanical act. Not an analysis. Not a design.
+
+You are NOT permitted to reason about the task while writing the plan.
+You are NOT permitted to derive the algorithm, the format, the encoder,
+or the input. The plan says WHAT to do, not HOW.
+
+If you find yourself reasoning, STOP. The reasoning belongs to a step
+that will execute AFTER the plan is written. Write the step that will
+contain this reasoning, but do not do it now.
+
+Produce /tmp/plan.yaml. Then read it back. The gate will verify.
+
+modif du /home/user/qwen-skills/v20/_lib/gate.sh 
+pour enforcer ces regles.
+La gate lit thoughtsTokenCount du dernier message assistant dans le transcript. Elle applique :
+
+État	Cap thoughts	Justification
+Pas de plan, planner non invoqué	500 tokens	Reconnaissance pure : lire, lister, nommer
+Pas de plan, planner invoqué	2000 tokens	Production du plan (structure, champs)
+Plan existe, < 5 steps	2000 tokens	Complétion du plan
+Plan existe, ≥ 5 steps, cohérent	Pas de cap	Débloqué
+Marqueur /tmp/.planner-invoked créé par la gate quand elle voit tool_name: "skill" + skill: "planner". Supprimé dès que le plan est validé.
+
+
+explication
+[User prompt + jinja USER PROMPT]
+        ↓
+Turn 1: recon read       → gate: no plan, no marker, thoughts ≤ 500 → OK
+Turn 2: recon list       → gate: idem → OK
+Turn 3: recon think long → gate: thoughts > 500 → BLOCK
+                          modèle relit le message
+Turn 4: Skill fw-*       → gate: OK
+Turn 5: Skill planner    → gate: OK + marker .planner-invoked
+Turn 6: write plan       → gate: exception, OK
+Turn 7: read plan        → gate: plan valid? 
+                          → oui  : marker cleared, unlock
+                          → non  : BLOCK "plan incomplete"
+Turn 8+: exécution normale
+
+
+modif de host-network.yaml
+avant 
+- /home/user/qwen-workspace-settings:/app/.qwen:rw
+Ce mount fait que le répertoire hôte /home/user/qwen-workspace-settings/ devient le /app/.qwen/ du conteneur
+>tout va sur l'hote, le dossier n'est jamais supprimer comme le docker après chaque run.
+après
+/home/user/qwen-workspace-settings/settings.json:/app/.qwen/settings.json:ro
+tmpfs:
+      - /app/.qwen/tmp:size=256M
+juste le fichier de config va ici, le reste dans système de fichiers en RAM, détruit.
+
+et patch extract-v20 pour produire .plan.initial.yaml et .plan.final.yaml

@@ -1,0 +1,158 @@
+---
+name: fw-reverse
+description: Understand a format, protocol, or binary by reading its source.
+---
+
+## When called
+
+- **Planning** — the framework is chosen by the jinja for a task
+  whose input format is undocumented.
+- **Execution** — the current step of /tmp/plan.yaml has
+  `skill: fw-reverse`.
+- **Recovery** — a fail occurred and plan-review invokes fw-reverse,
+  typically from a fw-convert step whose mirror started producing
+  garbage.
+
+## Rules
+
+Read at every turn where fw-reverse is the active skill.
+
+- Read the source verbatim. Do not reason from memory. Extract
+  state variables, call order, bit/byte conventions.
+- Do not derive the inverse by algebra. Mirror the code.
+- Never report "impossible" or "does not fit" from inspection.
+  Simulate. Find an interpreter with:
+
+      which node python3 perl 2>/dev/null
+
+  Use the first that exists.
+- A small-prefix failure has two kinds:
+  - **Format misunderstanding** — the mirror decodes garbage.
+    Do not rewrite the mirror. Re-read the source, re-search the
+    class, propose `on_fail: PLAN-REVIEW`.
+  - **Encoding bug in the mirror's inverse** — the mirror is
+    correct (verified against the reference), the encoder is
+    wrong. Fix locally. Do not invoke PLAN-REVIEW.
+  The distinction: if the mirror itself does not match the
+  reference on a known-valid stream, it is a format issue. If the
+  mirror matches and the encoder's output does not decode back,
+  it is an encoder bug.
+
+## Plan guidance
+
+Used by the planner at creation.
+
+Steps, in order:
+
+1. **State-machine summary.** ≤10 lines. Every state, every
+   transition. Test: small input with a predictable decode path,
+   byte-compare against the reference decoder.
+2. **Small-prefix test.** Mirror the decoder for a few operations.
+   Also write the encoder mirror for the same prefix. Test: encode
+   the prefix, decode with the reference, byte-compare.
+
+After the last step, `on_work` targets one of:
+
+- **LOAD fw-convert** — the format is understood, the artifact
+  still needs to be produced. Rationale: fw-reverse ends with a
+  validated mirror; the production work belongs to fw-convert.
+- **DONE** — the task is pure analysis with no artifact. Rare.
+
+`on_fail` targets one of:
+
+- **PLAN-REVIEW** — default for format misunderstanding.
+- **RECOVERY fw-debug** — the mirror is validated, the encoder
+  fails on a specific input and the cause is not local.
+
+## Recovery
+
+When invoked in plan-review after a fail:
+
+- Re-read the source, the search results, the failing output.
+- Name the class of the format again.
+- If the class is identified with a canonical algorithm, propose
+  a new step that uses it.
+- If the fail is a specific encoder bug and the mirror is
+  validated, propose `RECOVERY fw-debug` instead.
+
+Propose a modified plan to the planner.
+
+
+---
+name: fw-convert
+description: Produce an artifact verified by an exact pipeline.
+---
+
+## When called
+
+- **Planning** — directly if the format is documented or the task
+  is a pure transformation. Or inherited from fw-reverse,
+  fw-build, or fw-data.
+- **Execution** — the current step of /tmp/plan.yaml has
+  `skill: fw-convert`.
+- **Recovery** — a fail occurred in a fw-convert step.
+
+## Rules
+
+Read at every turn where fw-convert is the active skill.
+
+- If you came from fw-reverse with a validated mirror: scale it.
+  Do not rewrite from scratch.
+- If the format is undocumented and fw-reverse was not invoked:
+  stop and propose `on_work: LOAD fw-reverse`.
+- Never report "impossible" from inspection. Simulate.
+- A prefix test failure is either an encoder bug (mirror is valid)
+  or a format misunderstanding (mirror is not). Do not retry the
+  same encoder twice.
+  - Encoder bug → propose `on_fail: RECOVERY fw-debug`.
+  - Format misunderstanding → propose `on_fail: RECOVERY fw-reverse`.
+- Verify with the task's exact command. Do not optimize on a
+  failed baseline.
+- **Sweep all candidates in ONE script, one run.** Never open a
+  shell per candidate.
+
+## Plan guidance
+
+Used by the planner at creation.
+
+Steps, in order:
+
+1. **Full encoder.** Scale the validated mirror to the full input.
+   Test: run on full input, byte-compare.
+2. **Exact verify.** The task's exact success criterion as a single
+   shell command. Test: exit 0, no diff.
+3. **Sweep.** At least 5 variants of the parameter affecting the
+   target (size, threshold, timing). One script, all variants, one
+   run. Test: each variant, exact pipeline. Time-box: 3 rounds.
+
+First step is `precise` if the mirror is validated. The rest can
+be `sketch` or `vague`.
+
+`on_work` of the last step targets one of:
+
+- **LOAD fw-sweep** — the tuning is structurally complex (many
+  parameters, or exploration of the search space itself), beyond
+  what one script can cover. Rationale: fw-sweep is dedicated.
+- **DONE** — verify passed and the target is met.
+
+`on_fail` targets one of:
+
+- **PLAN-REVIEW** — default.
+- **RECOVERY fw-debug** — the mirror is validated, the encoder
+  bug is not local to a single line.
+- **RECOVERY fw-reverse** — the fail reveals the format was
+  misunderstood.
+- **LOAD fw-sweep** — at step 3, after 3 rounds without meeting
+  the target, escalate to the dedicated sweep skill.
+
+## Recovery
+
+When invoked in plan-review after a fail:
+
+- Evidence first. Paste the exact error, exit code, minimal repro.
+- One hypothesis. One sentence. Testable.
+- Propose a new step that tests it.
+- If the fail is a format misunderstanding, propose
+  `RECOVERY fw-reverse`.
+
+Propose a modified plan to the planner.

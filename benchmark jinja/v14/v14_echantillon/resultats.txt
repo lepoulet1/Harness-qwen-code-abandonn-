@@ -1,0 +1,44 @@
+Task                            Steps   Reward    Reasoning    Content   Ratio  Harbor_tok
+------------------------------------------------------------------------------------------
+adaptive-rejection-sampler         14      0.0       140741       5570   25.27       57494
+build-pov-ray                      30      1.0        17562       5409    3.25        9955
+compile-compcert                   82      1.0        94955      10009    9.49       40691
+custom-memory-heap-crash           48      1.0       103210       9484   10.88       36921
+dna-insert                         18      0.0        33762       4899    6.89       13818
+feal-differential-cryptanalysis     17      1.0       189477       3979   47.62       83110
+fix-ocaml-gc                       28      1.0        55212       4300   12.84       18820
+log-summary-date-ranges             6      1.0         3789       3524    1.08        2522
+mailman                            74      1.0       153069       8315   18.41       46132
+mteb-retrieve                      24      1.0        49693       4957   10.02       17123
+multi-source-data-merger            7      1.0         2110       4466    0.47        2467
+overfull-hbox                      14      1.0        91623       3565   25.70       37708
+prove-plus-comm                    14      1.0        41043       4460    9.20       15463
+raman-fitting                      24      0.0       110106       5370   20.50       45104
+winning-avg-corewars               64      0.0       465389      11922   39.04      162235
+write-compressor                    7      0.0       159674       1830   87.25       60937
+
+
+
+
+┏━━━━━━━━┳━━━━━━━━━━━━┳━━━━━━━┓
+┃ Trials ┃ Exceptions ┃  Mean ┃
+┡━━━━━━━━╇━━━━━━━━━━━━╇━━━━━━━┩
+│     16 │          4 │ 0.647 │
+└────────┴────────────┴───────┘
+
+┏━━━━━━━━┳━━━━━━━┓
+┃ Reward ┃ Count ┃
+┡━━━━━━━━╇━━━━━━━┩
+│ 0.0    │     5 │
+│ 1.0    │    11 │
+└────────┴───────┘
+
+┏━━━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━┓
+┃ Exception                 ┃ Count ┃
+┡━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━┩
+│ AgentTimeoutError         │     3 │
+│ NonZeroAgentExitCodeError │     1 │
+└───────────────────────────┴───────┘
+
+Job Info
+Total runtime: 7h 34m 38s

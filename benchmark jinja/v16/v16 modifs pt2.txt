@@ -1,0 +1,43 @@
+avant de faire quoi que ce soit valdie ça: 
+
+habor compatibilité,
+harbor récupère sources de skills locale puis les uploades dans le container sous /harbor/skills/<name>, puis le passe à l'agent comme skills_dir. donc pour qwen dans le répertoire natif (~/.qwen/skills/)
+>vérifier que harbor récupère bien les skills ou on les met.
+
+injecter settings.json par mount. besoin fusion avec mcpServers nommé aussi settings.json pour pas écraser.
+>à revoir
+
+PreToolUse (settings.json): bloque si pas fw= >modèle doit invoquer un skill> invocation enregistre les hooks du skill choisit> gates spécifiques du skill s'ajoutent aux gates> le skill est "activé" et PreToolUse bloque si ses conditions ne sont pas prise en comptes.
+>gates doivent clairement expliquer pourquoi ells bloquent sinon le modèle va être bloqué sans comprendre.
+
+
+/home/user/qwen-overlay/
+├── nproc
+├── host-network.yaml
+└── qwen-home/
+    └── settings.json          hooks globaux + skills.directories
+
+/home/user/qwen-skills/
+├── _lib/
+│   ├── probe.sh               ← modifié : écrit dans /var/hook-debug/
+│   ├── gate-universal.sh      ← NOUVEAU : gate racine, bloque sans fw=
+│   ├── gate.sh                ← simplifié : plus de logique universelle
+│   └── mark-verified.sh       ← modifié : écrit dans /var/hook-debug/
+├── fw-build/SKILL.md
+├── fw-convert/SKILL.md
+├── fw-sweep/SKILL.md
+├── fw-reverse/SKILL.md
+├── fw-debug/SKILL.md
+├── fw-proof/SKILL.md
+├── fw-data/SKILL.md
+└── fw-sysadmin/SKILL.md
+
+/home/user/qwen-prompt.jinja   ← nettoyé : plus de règles contraignantes
+
+
+pourquoi garder la _lib dans la structure cible si toutes les gates sont déplacées vers settings.json? 
+gate-universal.sh ne devrait pas être dans settings.json ?
+le modèle va avoir accès à _lib? j'vais compris que harbir donnait uniquement qwen-skills/fw-../SKILL.md
+si il a accès comme maintenant, ça sera par cat non ? 
+pourquoi ro/rw dans host-network.yaml? 
+

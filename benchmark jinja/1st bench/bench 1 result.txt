@@ -1,0 +1,28 @@
+user@DEBIAN-LLM:~$ python3 ~/tb-analysis/scripts/extract_run.py \
+>     /tmp/resume-tb21-filtered \
+>     resume-tb21
+
+✅ Extraction terminée dans /home/user/tb-analysis/runs/resume-tb21/
+   Fichiers individuels: /home/user/tb-analysis/runs/resume-tb21/<task>.txt
+   Tout-en-un:          /home/user/tb-analysis/runs/resume-tb21/ALL_TASKS.txt
+   Résumé:              /home/user/tb-analysis/runs/resume-tb21/SUMMARY.txt
+
+Task                            Steps   Reward    Reasoning    Content   Ratio  Harbor_tok
+------------------------------------------------------------------------------------------
+adaptive-rejection-sampler          3      0.0         6738       6199    1.09        2424
+build-pov-ray                      27        ?        32219      17077    1.89       16279
+compile-compcert                   71      0.0        90233      27466    3.29       39002
+custom-memory-heap-crash           19      1.0       101078      13073    7.73       31680
+dna-insert                         15      0.0        96545      10450    9.24       37829
+feal-differential-cryptanalysis     18      1.0        74333      11467    6.48       41268
+fix-ocaml-gc                       44      1.0        52127      17470    2.98       21284
+log-summary-date-ranges             6      1.0         2363       6290    0.38        2513
+mailman                            39      1.0       180687      22676    7.97       58336
+mteb-retrieve                       9      0.0         5440       6504    0.84        3842
+multi-source-data-merger            7      1.0         7585       8326    0.91        6622
+overfull-hbox                      11      0.0        52745       8927    5.91       18967
+prove-plus-comm                     5      1.0         4805       5920    0.81        2830
+qemu-startup                       10      0.0        90802       7651   11.87       37916
+raman-fitting                      15      0.0        46179       9062    5.10       27903
+winning-avg-corewars               14      0.0       455016      10965   41.50      152640
+write-compressor                    1        ?            0       3340    0.00           0

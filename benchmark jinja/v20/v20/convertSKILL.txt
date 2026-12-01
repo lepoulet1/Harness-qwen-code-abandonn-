@@ -1,0 +1,59 @@
+user@DEBIAN-LLM:~$ user@DEBIAN-LLM:~$ cat /home/user/qwen-skills/v20/fw-convert/SKILL.md
+---
+name: fw-convert
+description: Produce an artifact verified by an exact pipeline.
+---
+
+## When called
+
+- **Planning** — directly if the format is documented or the task
+  is a pure transformation. Or inherited from fw-reverse.
+- **Execution** — the current step of /tmp/plan.yaml has
+  `skill: fw-convert`.
+- **Recovery** — a fail occurred in a fw-convert step, plan-review
+  invokes fw-convert.
+
+## Rules
+
+Read at every turn where fw-convert is the active skill.
+
+- If you came from fw-reverse with a validated mirror: scale it.
+  Do not rewrite from scratch.
+- If the format is undocumented and fw-reverse was not invoked:
+  stop and propose `LOAD fw-reverse`.
+- Never report "impossible" from inspection. Simulate.
+- A prefix test failure is structural. Do not retry under
+  fw-convert. Propose PLAN-REVIEW.
+- Verify with the task's exact command. Do not optimize on a
+  failed baseline.
+
+## Plan guidance
+
+Used by the planner at creation.
+
+Steps, in order:
+
+1. **Full encoder.** Scale the validated mirror to the full input.
+   Test: run on full input, byte-compare.
+2. **Exact verify.** The task's exact success criterion as a single
+   shell command. Test: exit 0, no diff.
+3. **Sweep.** At least 5 variants of the parameter affecting the
+   target. Test: each variant, exact pipeline. Time-box: 3 sweeps.
+
+First step is `precise` if the mirror is validated. The rest can
+be `sketch` or `vague`.
+
+`on_fail` of any step: `PLAN-REVIEW`.
+`on_work` of the last step: `DONE`.
+
+## Recovery
+
+When invoked in plan-review after a fail:
+
+- Evidence first. Paste the exact error, exit code, minimal repro.
+- One hypothesis. One sentence. Testable.
+- Propose a new step that tests it.
+- If the fail is a format misunderstanding, propose
+  `LOAD fw-reverse`.
+
+Propose a modified plan to the planner.

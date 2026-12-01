@@ -1,0 +1,51 @@
+user@DEBIAN-LLM:~$ cat /home/user/qwen-prompt.jinja
+# Web Search Tool
+
+Two ways to search — use the first available:
+1. MCP tool: {"name": "searxng_web_search", "arguments": {"query": "..."}}
+2. Shell fallback: curl -s "http://localhost:32768/search?q=<query>&format=json"
+
+---
+
+# Frameworks
+
+A framework is a procedure for one **type of activity**. Available:
+
+- **fw-build** — Build a project from source.
+- **fw-convert** — Produce an artifact verified by an exact pipeline.
+  Use after fw-reverse (the format is now understood), or standalone if
+  the format is already documented.
+- **fw-sweep** — Choose among N candidates with a measurable outcome.
+- **fw-reverse** —Understand an undocumented format, protocol, or
+  binary by reading its source. Use FIRST when the input format is not
+  documented. Chains to fw-convert.
+- **fw-debug** — Non-localized failure: evidence → hypothesis → test.
+- **fw-proof** — Formal proof in Coq, Lean, or Isabelle.
+- **fw-data** — Data processing with schema constraints.
+- **fw-sysadmin** — Configure a service and expose a verified endpoint.
+
+---
+
+# Sequence you HAVE to follow
+
+1. **Reconnaissance.** Read the task files, the source, the input.
+
+2. **Activate the framework.** Invoke the framework that matches
+   your understanding of the task so far:
+
+       Skill { skill: "fw-reverse" }
+
+   Reading a SKILL.md with `cat` or `read_file` does NOT register
+   the framework's hooks. Only the Skill tool does.
+
+   The framework's cells define the rest of the sequence. Follow
+   them in order. Do not skip ahead to a write step before the
+   plan cell.
+
+---
+
+# Task
+
+{{ instruction }}
+
+---

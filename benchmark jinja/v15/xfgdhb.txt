@@ -1,0 +1,24 @@
+il faut donc produire des frameworks 
+
+si j'ai bien compris on à acces à ces outils? 
+mécanismes
+skill
+hooks
+mcp server
+subagent
+plan mode/goals
+ou est le jinja la dedans ?
+
+
+il faut donc utiliser le plan mode pour produire le schéma plan comme astra.
+il faut une régle qui laisse une trace visible, le reste de la régle doit forcer vers un chemin en fontion du résultat. 
+
+tâches simple/qui ne devrait pas nécessité de reflexion.
+>framework qui limite la réflexion : qui donne les étapes à suivres.
+>quels sont les taches données par terminal bench? 
+>builds, algorithmes, code spécialisé (bio...),réflexion sur une tache(winning avg corewars)et production d'un plan,reverse ingineering? 
+>il faut des frameworks pour chaque types, je pense qu'il faut aussi qu'ils puissent êtres appelés à la suite, enchainement de taches: une taches complexes est juste beaucoup de taches simples à la suite. les taches simples sont produisables en skill/framework/autre?  
+
+quelles régles faut-il absolument suivrent pour créer ces frameworks, tu peux faire des recherches, il doit y'avoir de la recherche scientifique sur le genre de mécanismes qui marchent le mieux et quels types de formulation/combinaisons... marchent le mieux (mécanismes skill hooks mcp server subagent plan mode/goals.) suivre la rechercher et mieux que tatonner.
+
+selon moi, il faut clairement noter à un niveau micro quels types de taches sont nécessaires pour tb2.1 , à un niveau ou peut importe les spécificitès de la tache (doc différent..) le framework est rigouresment identique à chaque fois. (humain ou pas, tache à réalisé il faut: prendre conscience des modalités exactes de la taches et de l'environement, il faut produire un plan qui prend en compte ces données...) (ou une réflexion scientifique pour de la réflexion pure, avec hypothèse, test, resultat et interprétation), bonne idées? 

@@ -1,0 +1,57 @@
+v20.2
+Borner la reconnaissance dans le jinja
+
+Distinguer les types de failure dans fw-reverse
+
+Clarlifier TASK-CAP per-turn dans le planner 
+
+ajout de 
+fw-build/SKILL.md
+fw-sweep/SKILL.md
+fw-debug/SKILL.md
+fw-proof/SKILL.md
+fw-data/SKILL.md
+fw-sysadmin/SKILL.md
+
+modif du jinja, reverse et convert pour accomoder (les anciens sont dans v.20)
+
+à ajouter mcp yes/no ???
+à revoir en entier, la partie rule de planner. et la façon dont ça focntionne. réflection passée, idée de fonctionnment dans v20.
+field rules aussi.
+mcp true or false
+on_work/on_fail ne doit pas être choix. mais on_work LOAD <skill> DONE et on_fail RECOVERY <skill>, PLAN-REVIEW non ?
+plan production
+>a step that for you feels like max 5k reasonning?
+
+augementer l'importance du mcp, ajouter par skill regle mcp, avec questions spécifiques au skill. et un encadrement plus clair, comme dans rule/le planner.
+
+
+
+sudo extract-v20 v20.2
+
+
+rm -rf /home/user/jobs/v20.2
+
+harbor run \
+  --config ~/tb-analysis/configs/test_v7_short.yaml \
+  --jobs-dir /home/user/jobs \
+  -d terminal-bench/terminal-bench-2-1 \
+  -i "*compile-compcert" \
+  -i "*write-compressor" \
+  -i "*dna-insert" \
+  --job-name v20.2 \
+  --agent qwen-coder \
+  --model Qwen3.8-27B-INT4-RedHat \
+  --ak api_key=dummy \
+  --ak base_url=http://localhost:8000/v1 \
+  --mcp-config /home/user/searxng-mcp.json \
+  --ae SEARXNG_URL=http://localhost:32768 \
+  --ae QWEN_CODE_LEGACY_MCP_BLOCKING=1 \
+  --ae QWEN_STREAM_MAX_LIFETIME_MS=300000 \
+  --ak prompt_template_path=/home/user/qwen-skills/v20/jinja.txt \
+  --cpus limit \
+  --override-cpus 32 \
+  --n-concurrent 1 \
+  --agent-timeout-multiplier 4.0 \
+  --extra-docker-compose /home/user/qwen-overlay/host-network.yaml
+

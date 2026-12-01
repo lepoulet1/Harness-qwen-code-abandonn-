@@ -1,0 +1,37 @@
+# Lancer les 3 tâches
+harbor run \
+  --config ~/tb-analysis/configs/test_v7_short.yaml \
+  --jobs-dir /home/user/jobs \
+  -d terminal-bench/terminal-bench-2-1 \
+  -i "*sqlite-with-gcov" \
+  -i "*git-multibranch" \
+  -i "*fix-code-vulnerability" \
+  -n 1 \
+  --job-name test1
+  
+
+
+# Extraire proprement
+python3 ~/tb-analysis/scripts/extract_run.py \
+    /home/user/jobs/test1 \
+    test1_resultat
+
+# Résumé comparatif
+cat ~/tb-analysis/runs/test1_resultat/SUMMARY.txt
+
+# Puis lire les 3 tâches
+cat /home/user/tb-analysis/runs/test1_resultat/ALL_TASKS.txt
+
+
+
+ 
+test_v7_short_v4
+
+
+python3 ~/tb-analysis/scripts/extract_run.py \
+    /home/user/jobs/v11_qwen_coder \
+    v11_qwen_coder
+
+
+sudo extract "job"
+envoi summary + un fichier par tâche.

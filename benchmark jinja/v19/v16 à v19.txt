@@ -1,0 +1,85 @@
+Trajet v16 → v19 — synthèse du chemin parcouru
+Le point de départ (v16)
+Hypothèse : les 8 frameworks d'activité (fw-build, fw-convert, etc.) remplacent les 2 skills v15 (research/script), avec des règles en prose dans chaque SKILL.md et des hooks déclarés en frontmatter.
+
+Échec observé : write-compressor échoue à 123 steps sur compile-compcert (vs 54 Astra) et timeout sur write-compressor.
+
+Le diagnostic en trois couches
+Couche 1 — Les hooks ne firent pas.
+
+Découverte après plusieurs runs instrumentés : les hooks déclarés dans le frontmatter d'un SKILL.md ne s'enregistrent qu'à l'invocation via Skill { skill: "..." }. Lire le fichier avec cat ou read_file ne l'active pas. v16 demandait au modèle de cat le SKILL.md — le mécanisme était contourné depuis le début.
+
+Couche 2 — Deux familles de hooks, deux forces.
+
+Les hooks settings.json (niveau user ou workspace) sont chargés au démarrage et toujours actifs. Les hooks frontmatter dépendent de l'invocation. v17 bascule tout en settings.json :
+
+PreToolUse → bloque les outils
+
+PostToolUse → marque les vérifications
+
+TodoCreated → détecte la création d'un plan
+
+Découverte majeure : qwen-code n'a pas TodoWrite (Claude Code) mais todo_write avec tools.todoWrite.enabled: true.
+
+Couche 3 — L'architecture de v17 a un défaut structurel.
+
+Deux séquences contradictoires : le jinja demandait « skill → search → plan → execute », le skill contenait lui-même sa propre séquence de cells. Le modèle se perdait entre les deux.
+
+Les corrections incrémentales
+v18 — résolution du conflit :
+
+Jinja : « Reconnaissance → Invoke framework » (2 étapes seulement)
+
+Le skill orchestre le reste (probe → read → search → state machine → plan → test → chaînage)
+
+Chaque skill chaîne explicitement : fw-reverse → fw-convert, fw-convert → fw-debug/fw-sweep
+
+Test 10 bytes obligatoire avant de scaler
+
+1 échec sur prefix = fw-debug (au lieu de 2)
+
+v19 — le plan comme cadre :
+
+Le modèle échouait sur write-compressor en re-dérivant la même conclusion pendant 26 minutes, sans jamais appeler todo_write. Diagnostic : la réflexion pré-plan n'était pas contrainte.
+
+Trois ajouts :
+
+Reasoning scope — before the plan : Cells 1–4 servent à l'extraction, aux mots-clés, aux titres de plan. Toute dérivation (« donc le format est X ») déclenche todo_write immédiatement.
+
+Plan à phases obligatoires : 5 phases ordonnées, non sécables, format strict <framework>: <deliverable> + Reflection + Verification copiées de la Phase reference.
+
+Phase reference : les anciennes cells deviennent des explications des phases, plus des cells actives.
+
+Ce qui reste ouvert
+fw-debug : jamais observé fonctionner en conditions réelles. Ne pas modifier tant qu'on ne l'a pas vu.
+
+Les 6 autres skills (fw-build, fw-data, fw-proof, fw-sysadmin, fw-debug, fw-sweep) : pas alignés sur le nouveau format. À traiter après validation de write-compressor.
+
+Le plan est de la prose : les skills sont des instructions au modèle, pas des commandes. Le gate PreToolUse force l'existence du plan, pas son contenu. C'est une limite structurelle à accepter ou à contourner avec un vrai state machine externe.
+
+Ce qu'on a appris sur le modèle
+Il suit le jinja et les skills quand ils sont cohérents entre eux. Le problème v17 était la contradiction, pas la discipline du modèle.
+
+Il ne teste pas spontanément une hypothèse arithmétique. Il re-dérive. La règle « simule avant de conclure » est nécessaire — mais elle reste de la prose.
+
+Il oublie de transitionner vers un nouveau framework si la transition n'est pas explicitement câblée dans le skill courant.
+
+Les gates PreToolUse fonctionnent : ils bloquent, le modèle s'adapte, la chaîne reprend. C'est le seul mécanisme mécaniquement fort dont on dispose.
+
+Chemin résumé
+text
+v16  → hooks frontmatter, 8 frameworks, prose partout
+     → découverte : hooks non activés par cat
+v17  → hooks en settings.json, gates universels
+     → découverte : conflit jinja/skill, TodoWrite inexistant
+v18  → jinja minimal, skills orchestrateurs, chaînage explicite
+     → découverte : réflexion débridée avant le plan
+v19  → reasoning scope, plan à phases obligatoires, Phase reference
+     → à valider
+Les trois mouvements clés :
+
+Hooks frontmatter → hooks settings.json (fiabilité)
+
+Jinja orchestrateur → jinja starter + skills orchestrateurs (cohérence)
+
+Réflexion libre → réflexion bridée pré-plan, profonde post-plan (focus)

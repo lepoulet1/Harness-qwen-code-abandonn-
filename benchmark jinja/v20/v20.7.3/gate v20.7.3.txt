@@ -1,0 +1,254 @@
+user@DEBIAN-LLM:~$ cat /home/user/qwen-skills/v20/_lib/gate.sh
+#!/bin/bash
+# v20/_lib/gate.sh — v20.8
+
+PLAN=/tmp/plan.yaml
+MARKER=/tmp/.planner-invoked
+BLOCK_LOG=/var/hook-debug/gate-blocks.log
+BLOCK_COUNTER=/tmp/.gate-total-blocks
+PHASE_VALUE=/tmp/.gate-phase-value
+PHASE_TURNS=/tmp/.gate-phase-turns
+PHASE_LASTMSG=/tmp/.gate-last-msg
+
+STDIN=$(cat 2>/dev/null || true)
+[ -d /var/hook-debug ] && echo "$STDIN" >> /var/hook-debug/gate-stdin.log
+
+TOOL=$(echo "$STDIN" | grep -oE '"tool_name"[[:space:]]*:[[:space:]]*"[^"]*"' \
+  | head -1 | sed -E 's/.*"([^"]*)"$/\1/')
+FILE_PATH=$(echo "$STDIN" | grep -oE '"file_path"[[:space:]]*:[[:space:]]*"[^"]*"' \
+  | head -1 | sed -E 's/.*"([^"]*)"$/\1/')
+SKILL=$(echo "$STDIN" | grep -oE '"skill"[[:space:]]*:[[:space:]]*"[^"]*"' \
+  | head -1 | sed -E 's/.*"([^"]*)"$/\1/')
+TRANSCRIPT=$(echo "$STDIN" | grep -oE '"transcript_path"[[:space:]]*:[[:space:]]*"[^"]*"' \
+  | head -1 | sed -E 's/.*"([^"]*)"$/\1/')
+
+# --- On planner invoke: reset per-bench state and phase tracking ---
+if [ "$TOOL" = "skill" ] && [ "$SKILL" = "planner" ]; then
+  touch "$MARKER"
+  echo 0 > "$BLOCK_COUNTER"
+  rm -f "$PHASE_VALUE" "$PHASE_TURNS" "$PHASE_LASTMSG"
+fi
+
+# --- Last assistant turn's reasoning tokens ---
+LAST_THOUGHTS=0
+if [ -f "$TRANSCRIPT" ]; then
+  LAST_THOUGHTS=$(tail -300 "$TRANSCRIPT" \
+    | grep -E '"type": *"assistant"' \
+    | tail -1 \
+    | grep -oE '"thoughtsTokenCount":[[:space:]]*[0-9]+' \
+    | grep -oE '[0-9]+$')
+  [ -z "$LAST_THOUGHTS" ] && LAST_THOUGHTS=0
+fi
+
+# --- Read current phase from plan ---
+CURRENT_PHASE=""
+if [ -f "$PLAN" ]; then
+  CURRENT_PHASE=$(grep -E "^[[:space:]]*phase[=:][[:space:]]*" "$PLAN" \
+    | head -1 | sed -E 's/.*phase[=:][[:space:]]*([a-z]+).*/\1/')
+fi
+
+# --- Track turns in current phase (independent of plan's thinking_turns) ---
+TURNS=0
+CUR_MSG=""
+if [ -f "$PLAN" ] && [ -f "$TRANSCRIPT" ] && [ -n "$CURRENT_PHASE" ]; then
+  LAST_PHASE=$(cat "$PHASE_VALUE" 2>/dev/null)
+  PREV_TURNS=$(cat "$PHASE_TURNS" 2>/dev/null)
+  LAST_MSG=$(cat "$PHASE_LASTMSG" 2>/dev/null)
+  [ -z "$PREV_TURNS" ] && PREV_TURNS=0
+
+  CUR_MSG=$(tail -300 "$TRANSCRIPT" \
+    | grep -E '"type": *"assistant"' \
+    | tail -1 \
+    | md5sum | cut -d' ' -f1)
+
+  if [ -n "$CUR_MSG" ] && [ "$CUR_MSG" != "$LAST_MSG" ]; then
+    # New assistant message observed
+    if [ "$CURRENT_PHASE" = "$LAST_PHASE" ]; then
+      TURNS=$((PREV_TURNS + 1))
+    else
+      # Phase changed — reset turn counter AND block counter
+      TURNS=0
+      echo 0 > "$BLOCK_COUNTER"
+    fi
+    echo "$CURRENT_PHASE" > "$PHASE_VALUE"
+    echo "$TURNS"         > "$PHASE_TURNS"
+    echo "$CUR_MSG"       > "$PHASE_LASTMSG"
+  else
+    TURNS="$PREV_TURNS"
+  fi
+fi
+
+# --- Block helper; escape at 50 per phase, none for hard checkpoints ---
+do_block() {
+  local reason="$1"
+  local msg="$2"
+  local no_escape="${3:-}"
+
+  local total=$(cat "$BLOCK_COUNTER" 2>/dev/null | tr -d '[:space:]')
+  [ -z "$total" ] && total=0
+
+  if [ -z "$no_escape" ] && [ "$total" -ge 50 ]; then
+    echo "[WARN] escape hatch (>=50 per phase) tool=$TOOL reason=$reason" >> "$BLOCK_LOG"
+    return 0
+  fi
+  echo "$((total + 1))" > "$BLOCK_COUNTER"
+  echo "[BLOCK] tool=$TOOL file=$FILE_PATH reason=$reason phase=$CURRENT_PHASE turns=$TURNS thoughts=$LAST_THOUGHTS" >> "$BLOCK_LOG"
+  echo "$msg"
+  return 1
+}
+
+# ==================================================================
+# PRE-PLAN — 500 / 2000 reasoning tokens per turn
+# ==================================================================
+if [ ! -f "$PLAN" ]; then
+  if [ -f "$MARKER" ]; then
+    LIMIT=2000; PHASE="plan production"
+  else
+    LIMIT=500;  PHASE="reconnaissance"
+  fi
+
+  if [ "$LAST_THOUGHTS" -gt "$LIMIT" ]; then
+    do_block "pre-plan-$PHASE" "BLOCK: reasoning cap exceeded in $PHASE.
+
+Last turn: $LAST_THOUGHTS reasoning tokens > $LIMIT allowed.
+
+No reasoning is permitted until the planner approves a plan.
+Do exactly this:
+  1. Invoke the domain skill (fw-reverse / fw-convert / fw-build / ...).
+  2. Invoke the planner.
+  3. Write /tmp/plan.yaml.
+Nothing else." || exit 1
+  fi
+fi
+
+# ==================================================================
+# POST-PLAN — rolling 3-turn reasoning cap (5000 per turn)
+# ==================================================================
+if [ -f "$PLAN" ] && [ -f "$TRANSCRIPT" ] && [ "$FILE_PATH" != "$PLAN" ]; then
+  for i in 1 2 3; do
+    T=$(tail -300 "$TRANSCRIPT" \
+      | grep -E '"type": *"assistant"' \
+      | tail -"$i" | head -1 \
+      | grep -oE '"thoughtsTokenCount":[[:space:]]*[0-9]+' \
+      | grep -oE '[0-9]+$')
+    [ -z "$T" ] && continue
+    if [ "$T" -gt 5000 ]; then
+      do_block "post-plan-5k" "BLOCK: per-turn reasoning cap exceeded (5000 tokens).
+
+The assistant message $i turn(s) ago had $T reasoning tokens > 5000.
+
+Stop reasoning. Take one of these actions THIS turn:
+  - Run a shell command that produces observable output (test, wc -c, cmp, cat a file).
+  - Write or edit a source file that implements part of the step's deliverable.
+  - Update /tmp/plan.yaml (phase, thinking_results) and transition to phase test.
+
+You have accumulated multiple high-reasoning turns without concrete progress.
+The gate will block every subsequent tool call until you produce an action turn." || exit 1
+      break
+    fi
+  done
+fi
+
+# ==================================================================
+# PHASE-CHECKPOINT — gate-enforced, not model-enforced
+# 8 turns in phase=thinking, counted by the gate from the transcript,
+# independent of what the model writes in thinking_turns.
+# ==================================================================
+if [ -f "$PLAN" ] && [ "$CURRENT_PHASE" = "thinking" ] && [ "$TURNS" -ge 8 ]; then
+  if [ "$FILE_PATH" = "$PLAN" ]; then
+    # Plan write — must contain phase=test to be allowed
+    if echo "$STDIN" | grep -qE 'phase[=:][[:space:]]*test'; then
+      # Correct transition: reset per-phase state, allow the write
+      echo 0 > "$PHASE_TURNS"
+      echo 0 > "$BLOCK_COUNTER"
+      exit 0
+    else
+      do_block "gate-checkpoint-plan" "BLOCK: $TURNS turns in phase thinking (gate counter, not thinking_turns).
+
+Your plan write did NOT set phase=test. It will not be applied.
+
+Rewrite /tmp/plan.yaml so that this edit contains:
+  phase: test
+
+The gate is counting turns in phase thinking independently of what you write in
+thinking_turns. You have already spent $TURNS turns in this phase. The next write
+must move the step out of thinking." "no_escape" || exit 1
+    fi
+  else
+    do_block "gate-checkpoint" "BLOCK: $TURNS turns in phase thinking (gate counter).
+
+You have spent $TURNS turns in phase thinking without transitioning to phase test.
+The gate counts turns independently of the thinking_turns field.
+
+Before any other tool call, write /tmp/plan.yaml with:
+  phase: test
+
+The next plan write MUST contain 'phase: test'. All other tool calls are blocked
+until the phase is no longer thinking." "no_escape" || exit 1
+  fi
+fi
+
+# ==================================================================
+# Plan writes are always allowed (past the checkpoint above)
+# ==================================================================
+if [ "$FILE_PATH" = "$PLAN" ]; then
+  exit 0
+fi
+
+# ==================================================================
+# STALE-PLAN — enforce plan write every ~10 messages
+# ==================================================================
+if [ -f "$PLAN" ] && [ -f "$TRANSCRIPT" ]; then
+  MSGS_SINCE=$(tail -300 "$TRANSCRIPT" | tac | awk '
+    done { next }
+    /\/tmp\/plan\.yaml/ { print cnt; done=1; next }
+    { cnt++ }
+    END { if (!done) print cnt }
+  ')
+  [ -z "$MSGS_SINCE" ] && MSGS_SINCE=0
+  if [ "$MSGS_SINCE" -ge 10 ]; then
+    do_block "stale-plan" "BLOCK: $MSGS_SINCE messages since the last write to /tmp/plan.yaml.
+
+Every turn must write the plan (phase, thinking_turns, thinking_results, or the transition).
+Nothing else runs until you write /tmp/plan.yaml this turn." || exit 1
+  fi
+fi
+
+# ==================================================================
+# PLAN COHERENCE
+# ==================================================================
+if [ -f "$PLAN" ]; then
+  in_progress_count=$(grep -cE "^[[:space:]]*status[=:][[:space:]]*in_progress" "$PLAN" 2>/dev/null || true)
+  in_progress_count=$(echo "$in_progress_count" | tr -d '[:space:]')
+  [ -z "$in_progress_count" ] && in_progress_count=0
+
+  if [ "$in_progress_count" -eq 0 ]; then
+    do_block "no-in-progress" "BLOCK: no step has status: in_progress in $PLAN." || exit 1
+  fi
+  if [ "$in_progress_count" -gt 1 ]; then
+    do_block "multiple-in-progress" "BLOCK: $in_progress_count steps are in_progress. Exactly one allowed." || exit 1
+  fi
+
+  current_step_raw=$(grep -E "^[[:space:]]*current_step:" "$PLAN" \
+    | head -1 | sed -E 's/.*current_step:[[:space:]]*([0-9]+|null).*/\1/')
+  if [ -z "$current_step_raw" ]; then
+    do_block "no-current-step" "BLOCK: $PLAN is missing current_step." || exit 1
+  fi
+
+  plan_status_val=$(grep -E "^[[:space:]]*plan_status:" "$PLAN" \
+    | head -1 | sed -E 's/.*plan_status:[[:space:]]*([a-z_ ]+).*/\1/' | tr -d ' ')
+  if [ "$current_step_raw" != "null" ] && [ "$plan_status_val" != "building plan" ] && [ "$plan_status_val" != "building" ]; then
+    in_progress_id=$(awk '
+      /^[[:space:]]*id:[[:space:]]*[0-9]+/ {
+        line=$0; sub(/.*id:[[:space:]]*/,"",line); sub(/[[:space:]].*/,"",line); id=line
+      }
+      /^[[:space:]]*status[=:][[:space:]]*in_progress/ { if (id!="") { print id; exit } }
+    ' "$PLAN")
+
+    if [ "$in_progress_id" != "$current_step_raw" ]; then
+      do_block "current-step-mismatch" "BLOCK: current_step=$current_step_raw but in_progress step id=$in_progress_id." || exit 1
+    fi
+  fi
+fi
+
+exit 0

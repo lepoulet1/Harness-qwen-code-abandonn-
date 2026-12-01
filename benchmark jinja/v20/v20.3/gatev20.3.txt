@@ -1,0 +1,141 @@
+user@DEBIAN-LLM:~$ cat /home/user/qwen-skills/v20/_lib/gate.sh
+#!/bin/bash
+# v20/_lib/gate.sh — v20.3
+
+PLAN=/tmp/plan.yaml
+MARKER=/tmp/.planner-invoked
+
+STDIN=$(cat 2>/dev/null || true)
+[ -d /var/hook-debug ] && echo "$STDIN" >> /var/hook-debug/gate-stdin.log
+
+TOOL=$(echo "$STDIN" | grep -oE '"tool_name"[[:space:]]*:[[:space:]]*"[^"]*"' \
+  | head -1 | sed -E 's/.*"([^"]*)"$/\1/')
+FILE_PATH=$(echo "$STDIN" | grep -oE '"file_path"[[:space:]]*:[[:space:]]*"[^"]*"' \
+  | head -1 | sed -E 's/.*"([^"]*)"$/\1/')
+SKILL=$(echo "$STDIN" | grep -oE '"skill"[[:space:]]*:[[:space:]]*"[^"]*"' \
+  | head -1 | sed -E 's/.*"([^"]*)"$/\1/')
+TRANSCRIPT=$(echo "$STDIN" | grep -oE '"transcript_path"[[:space:]]*:[[:space:]]*"[^"]*"' \
+  | head -1 | sed -E 's/.*"([^"]*)"$/\1/')
+
+# Set marker when planner is invoked
+if [ "$TOOL" = "skill" ] && [ "$SKILL" = "planner" ]; then
+  touch "$MARKER"
+fi
+
+# Exception : écrire le plan est toujours autorisé (le planner en a besoin)
+if [ "$FILE_PATH" = "$PLAN" ]; then
+  exit 0
+fi
+
+# --- Read last assistant thoughts token count from transcript ---
+LAST_THOUGHTS=0
+if [ -f "$TRANSCRIPT" ]; then
+  LAST_THOUGHTS=$(tail -200 "$TRANSCRIPT" \
+    | grep '"type":"assistant"' \
+    | tail -1 \
+    | grep -oE '"thoughtsTokenCount":[[:space:]]*[0-9]+' \
+    | grep -oE '[0-9]+$')
+  [ -z "$LAST_THOUGHTS" ] && LAST_THOUGHTS=0
+fi
+
+# ==================================================================
+# PRE-PLAN — hard cap on reasoning
+# ==================================================================
+
+if [ ! -f "$PLAN" ]; then
+  if [ -f "$MARKER" ]; then
+    LIMIT=2000
+    PHASE="plan production"
+  else
+    LIMIT=500
+    PHASE="reconnaissance"
+  fi
+
+  if [ "$LAST_THOUGHTS" -gt "$LIMIT" ]; then
+    cat <<EOF
+BLOCK: REASONING CAP EXCEEDED IN $PHASE.
+
+THIS IS A USER PROMPT. YOU HAD BEEN WARNED.
+THIS IS NOT AN ANALYSIS TURN.
+
+$LAST_THOUGHTS reasoning tokens > $LIMIT allowed.
+
+NO REASONING IS PERMITTED UNTIL THE PLANNER APPROVES A PLAN.
+DO EXACTLY THIS:
+  1. Invoke the domain skill (fw-reverse / fw-convert / fw-build / ...).
+  2. Invoke the planner.
+  3. Write /tmp/plan.yaml.
+NOTHING ELSE.
+EOF
+    exit 1
+  fi
+fi
+
+# ==================================================================
+# PLAN COMPLETENESS
+# ==================================================================
+
+if [ -f "$PLAN" ]; then
+  step_count=$(grep -cE "^[[:space:]]*- id:[[:space:]]*[0-9]+" "$PLAN" 2>/dev/null || echo 0)
+  step_count=$(echo "$step_count" | tr -d '[:space:]')
+
+  if [ "$step_count" -lt 5 ]; then
+    case "$TOOL" in
+      skill) exit 0 ;;
+      *)
+        cat <<EOF
+BLOCK: PLAN INCOMPLETE — $step_count steps, at least 5 required.
+
+THIS IS A USER PROMPT.
+THE PLAN IS NOT YET A VALID CONTRACT.
+USE THE PLANNER. ADD THE REMAINING STEPS.
+NO EXECUTION BEFORE THE PLAN IS COMPLETE.
+EOF
+        exit 1
+        ;;
+    esac
+  fi
+
+  # Plan is valid: clear the pre-plan marker and unlock
+  rm -f "$MARKER"
+fi
+
+# ==================================================================
+# COHERENCE (v20.2)
+# ==================================================================
+
+if [ -f "$PLAN" ]; then
+  in_progress_count=$(grep -cE "^[[:space:]]+status:[[:space:]]*in_progress" "$PLAN" 2>/dev/null || true)
+  in_progress_count=$(echo "$in_progress_count" | tr -d '[:space:]')
+  [ -z "$in_progress_count" ] && in_progress_count=0
+
+  if [ "$in_progress_count" -eq 0 ]; then
+    echo "BLOCK: no step with status: in_progress in $PLAN. Use the planner."
+    exit 1
+  fi
+  if [ "$in_progress_count" -gt 1 ]; then
+    echo "BLOCK: $in_progress_count steps in_progress. Exactly one allowed."
+    exit 1
+  fi
+
+  current_step=$(grep -E "^[[:space:]]+current_step:" "$PLAN" \
+    | head -1 | sed -E 's/.*current_step:[[:space:]]*([0-9]+).*/\1/')
+  if [ -z "$current_step" ]; then
+    echo "BLOCK: $PLAN is missing state.current_step."
+    exit 1
+  fi
+
+  in_progress_id=$(awk '
+    /^[[:space:]]*- id:/ {
+      line=$0; sub(/.*- id:[[:space:]]*/,"",line); sub(/[[:space:]].*/,"",line); id=line
+    }
+    /status:[[:space:]]*in_progress/ { if (id!="") { print id; exit } }
+  ' "$PLAN")
+
+  if [ "$in_progress_id" != "$current_step" ]; then
+    echo "BLOCK: current_step=$current_step but in_progress step id=$in_progress_id."
+    exit 1
+  fi
+fi
+
+exit 0
