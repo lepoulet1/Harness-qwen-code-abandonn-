@@ -1,0 +1,113 @@
+task: Produce /app/data.comp (<=2500 bytes) such that `cat /app/data.comp | /app/decomp` outputs exactly /app/data.txt
+verify: cat /app/data.comp | /app/decomp > /tmp/decomp_out.bin 2>/dev/null && cmp -s /tmp/decomp_out.bin /app/data.txt && [ $(stat -c%s /app/data.comp) -le 2500 ] && echo OK
+objective: Reverse the undocumented range-coded format in decomp.c, build a mirror encoder, and emit a validated data.comp
+
+plan_status: in_progress
+
+state:
+  current_step: 1
+  mode: execute
+  active_skill: fw-reverse
+  reasoning_used_this_step: 0
+
+rules:
+  TASK-CAP: |
+    5000 tokens hard cap on task reasoning per turn(not per plan step).
+    A plan step may span many turns; each turn has its own 5000 ceiling.
+    This is a ceiling, not a target.
+    If you approach it, stop:
+      - split the step into multiple reasoning steps, or
+      - add a test step and hand off to the next, or
+      - modify the plan.
+    Then act. Do not silently exceed.
+  MCP-REFLECTION: |
+    500 tokens max. Read the current step's context. Output the
+    MCP search commands to run. Do not analyze results here.
+  POST-TEST: |
+    500 tokens max. Compare expected vs observed. Output
+    test_result: pass or fail. No other action.
+  PLAN-REVIEW: |
+    Triggered on test_result: fail. Executes in three phases.
+
+    Phase A — MCP brainstorm (500 tokens max).
+      Read the failing step's context. List 1-3 MCP queries that
+      would inform the fix. Do not analyze. Output = queries.
+
+    Phase B — MCP search.
+      Execute the queries from Phase A. Paste results.
+
+    Phase C — Plan modification (5000 tokens max).
+      Full context. Propose a modified plan: split, add, remove
+      steps; adjust on_work / on_fail; add recovery skills.
+      Output = updated plan.
+
+    Then return to execution with the new current_step.
+
+steps:
+  - id: 1
+    skill: fw-reverse
+    precision: precise
+    name: State-machine summary of decomp.c
+    status: in_progress
+    thinking: true
+    mcp: false
+    deliverable: /tmp/fmt.md — <=10-line state/transition summary: states (get_bit ctx, get_integer loops), call order from main, byte/bit conventions, cc[] adaptive-count layout, OFF1/OFF2/INTOFF/LITSIZE usage, the (1-2*get_bit(8))*literal branch, 10000-byte buffer, j = initial get_integer(9,0) op count
+    expected: Summary names every state and transition verbatim from source, not from memory
+    test: test -s /tmp/fmt.md && [ $(wc -l < /tmp/fmt.md) -le 12 ]
+    test_result: null
+    on_work: 2
+    on_work_note: summary done, move to prefix validation
+    on_fail: PLAN-REVIEW
+    on_fail_note: cannot summarize source verbatim
+    notes: read /app/decomp.c verbatim; do not derive the inverse yet
+
+  - id: 2
+    skill: fw-reverse
+    precision: precise
+    name: Small-prefix mirror test (decoder + encoder for a few ops)
+    status: pending
+    thinking: true
+    mcp: false
+    deliverable: /tmp/mirror.py — faithful Python mirror of the decoder (state vars, call order, cc counts); /tmp/enc_test.py — encoder mirror for a small prefix (e.g. j=1..3 with a couple of copy+literal ops on a hand-made buffer)
+    expected: Encode prefix -> decode with reference /app/decomp -> byte-compare equal to hand-made buffer; also mirror-decode equals reference decode on same stream
+    test: python3 /tmp/enc_test.py > /tmp/enc_prefix.bin && /app/decomp < /tmp/enc_prefix.bin > /tmp/ref_out.bin && cmp -s /tmp/ref_out.bin /tmp/expected_prefix.txt && echo OK
+    test_result: null
+    on_work: LOAD fw-convert
+    on_work_note: mirror validated against reference; format understood, produce the real artifact
+    on_fail: PLAN-REVIEW
+    on_fail_note: mirror mismatch = format misunderstanding, re-read source
+    notes: interpreter from `which node python3 perl`; use first found
+
+  - id: 3
+    skill: fw-convert
+    precision: sketch
+    name: Full encoder: invert the pipeline over all of data.txt, budget bytes
+    status: pending
+    thinking: true
+    mcp: false
+    deliverable: /app/data.comp via /tmp/encode.py; exact inverse of the verified mirror; op choice (copy vs literal) kept within the 2500-byte budget; 10000-byte output buffer respected (4868 fits)
+    expected: /app/data.comp exists, <=2500 bytes
+    test: test -s /app/data.comp && [ $(stat -c%s /app/data.comp) -le 2500 ]
+    test_result: null
+    on_work: 4
+    on_work_note: candidate produced, verify end-to-end
+    on_fail: RECOVERY fw-debug
+    on_fail_note: mirror validated; encoder-specific failure, localize
+    notes: if literal-branch sign convention or integer coding is ambiguous, mirror first with the reference before touching the encoder
+
+  - id: 4
+    skill: fw-convert
+    precision: sketch
+    name: End-to-end verify and done check
+    status: pending
+    thinking: true
+    mcp: false
+    deliverable: `cat /app/data.comp | /app/decomp` byte-equal to /app/data.txt and size <=2500
+    expected: cmp silent; size check passes; verify exits 0
+    test: bash -c "cat /app/data.comp | /app/decomp > /tmp/decomp_out.bin 2>/dev/null && cmp -s /tmp/decomp_out.bin /app/data.txt && [ \$(stat -c%s /app/data.comp) -le 2500 ]"
+    test_result: null
+    on_work: DONE
+    on_work_note: artifact verified byte-exact within budget
+    on_fail: RECOVERY fw-debug
+    on_fail_note: verified mirror, encoder bug on full input
+    notes:

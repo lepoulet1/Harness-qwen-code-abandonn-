@@ -1,0 +1,96 @@
+task: Design minimum-number Q5 SDM primer pairs converting the input plasmid to the output plasmid (both in /app/sequences.fasta), respecting anneal length 15-45 nt, oligotm Tm 58-72C (flags -tp 1 -sc 1 -mv 50 -dv 2 -n 0.8 -d 500, anneal region only), per-pair Tm delta <= 5C; output to /app/primers.fasta with forward primer first in each pair.
+verify: python3 /app/verify_primers.py && test -f /app/primers.fasta
+objective: Produce /app/primers.fasta containing the minimum number of primer pairs that, via Q5 SDM, convert the input circular plasmid into the output circular plasmid, with all Tm/length constraints passing the exact oligotm pipeline.
+
+plan_status: in_progress
+
+state:
+  current_step: 1
+  mode: execute
+  active_skill: fw-convert
+  reasoning_used_this_step: 0
+
+rules:
+  TASK-CAP: |
+    5000 tokens hard cap on task reasoning per turn (not per plan step).
+    A plan step may span many turns; each turn has its own 5000 ceiling.
+    This is a ceiling, not a target.
+    If you approach it, stop:
+      - split the step into multiple reasoning steps, or
+      - add a test step and hand off to the next, or
+      - modify the plan.
+    Then act. Do not silently exceed.
+  MCP-REFLECTION: |
+    500 tokens max. Read the current step's context. Output the
+    MCP search commands to run. Do not analyze results here.
+  POST-TEST: |
+    500 tokens max. Compare expected vs observed. Output
+    test_result: pass or fail. No other action.
+  PLAN-REVIEW: |
+    Triggered on test_result: fail. Executes in three phases.
+
+    Phase A - MCP brainstorm (500 tokens max).
+      Read the failing step's context. List 1-3 MCP queries that
+      would inform the fix. Do not analyze. Output = queries.
+
+    Phase B - MCP search.
+      Execute the queries from Phase A. Paste results.
+
+    Phase C - Plan modification (5000 tokens max).
+      Full context. Propose a modified plan: split, add, remove
+      steps; adjust on_work / on_fail; add recovery skills.
+      Output = updated plan.
+
+    Then return to execution with the new current_step.
+
+steps:
+  - id: 1
+    skill: fw-convert
+    precision: precise
+    name: diff-and-design - locate all differences between input and output (treat both as circular), confirm the change set, and design the minimal set of Q5 SDM primer pairs (anneal 15-45 nt, Tm 58-72C via oligotm exact flags, per-pair delta <= 5C), with insertion sequences embedded in the primers where applicable
+    status: in_progress
+    thinking: true
+    mcp: false
+    deliverable: /app/design.py producing the candidate primer pairs (id, full sequence, anneal start/end, computed anneal region, Tm values) and the minimal-pair count
+    expected: diff is a single contiguous insertion; one forward/reverse pair flanking it satisfies all Tm/length constraints
+    test: python3 /app/design.py
+    test_result: null
+    on_work: 2
+    on_work_note: design produced, now verify against exact pipeline
+    on_fail: PLAN-REVIEW
+    on_fail_note: diff structure or constraints may differ from expectation
+    notes: consider circular wrap-around for both the diff and primer binding sites
+
+  - id: 2
+    skill: fw-convert
+    precision: sketch
+    name: exact-verify - write /app/verify_primers.py implementing the task's exact success criterion: parse primers.fasta, recompute anneal-region Tm via oligotm with flags -tp 1 -sc 1 -mv 50 -dv 2 -n 0.8 -d 500, enforce 15-45 nt anneal, 58-72C Tm, per-pair delta <= 5C, and simulate Q5 SDM extension from the circular input to confirm the output plasmid is reproduced
+    status: pending
+    thinking: true
+    mcp: false
+    deliverable: /app/verify_primers.py
+    expected: script runs clean on the candidate design from step 1
+    test: python3 /app/verify_primers.py /app/primers.fasta
+    test_result: null
+    on_work: 3
+    on_work_note: verify harness in place, finalize output file
+    on_fail: RECOVERY fw-debug
+    on_fail_note: exact pipeline disagrees with design; localize before changing design
+    notes: simulator must handle circular input and produce the linearized output record byte-identically
+
+  - id: 3
+    skill: fw-convert
+    precision: vague
+    name: minimize-and-write - confirm the pair count is minimal (one contiguous insertion => one pair is the lower bound; document why fewer cannot work), write /app/primers.fasta (forward first in each pair), run /app/verify_primers.py
+    status: pending
+    thinking: false
+    mcp: false
+    deliverable: /app/primers.fasta passing verify
+    expected: verify exit 0; primer count equals proven minimum
+    test: python3 /app/verify_primers.py && test -f /app/primers.fasta
+    test_result: null
+    on_work: DONE
+    on_work_note: verify passed and target met
+    on_fail: PLAN-REVIEW
+    on_fail_note: fall back to plan review if final output fails verify
+    notes: keep group order forward-then-reverse; header names should identify pairs

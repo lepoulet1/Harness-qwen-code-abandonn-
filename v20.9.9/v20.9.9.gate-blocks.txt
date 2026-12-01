@@ -1,0 +1,6 @@
+# v20.9.9 gate-blocks.log
+# BLOCK lines: 2 (showing last 2)
+# WARN lines:  0
+# ------------------------------------------------------------
+[BLOCK] tool=read_file file=/tmp/plan.yaml reason=gate-checkpoint-plan phase=thinking turns=15 cand=2379 tools=1 thoughts=2335
+[BLOCK] tool=write_file file=/tmp/prefix_enc.mjs reason=gate-checkpoint phase=thinking turns=16 cand=1518 tools=1 thoughts=440

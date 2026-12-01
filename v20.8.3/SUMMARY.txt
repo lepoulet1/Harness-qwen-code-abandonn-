@@ -1,0 +1,3 @@
+Task                            Steps  Tools  Reasoning    Message   Ratio
+--------------------------------------------------------------------------------
+write-compressor__5AMNSoF          65     67     365277      14098   25.91

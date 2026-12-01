@@ -1,0 +1,3 @@
+Task                            Steps  Tools  Reward   Reasoning   Content   Ratio
+----------------------------------------------------------------------------------
+write-compressor                   18     22       ?      149711      2997   49.95

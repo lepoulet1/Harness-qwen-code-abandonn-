@@ -1,0 +1,3 @@
+timestamp	error_type	error_message
+2026-10-20T17:28:53.922Z	BadRequestError	400 This model's maximum context length is 200000 tokens. However, you requested 20000 output tokens and your prompt contains at least 180001 input tokens, for a total of at least 200001 tokens. Please reduce the length of the input prompt or the number of requested output tokens. (parameter=input_tokens, value=180001)
+2026-10-20T17:28:54.428Z	BadRequestError	400 This model's maximum context length is 200000 tokens. However, you requested 20000 output tokens and your prompt contains at least 180001 input tokens, for a total of at least 200001 tokens. Please reduce the length of the input prompt or the number of requested output tokens. (parameter=input_tokens, value=180001)

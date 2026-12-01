@@ -1,0 +1,351 @@
+PLAN INFO
+task: produce /app/data.comp (<=2500 bytes) such that `cat /app/data.comp | /app/decomp` outputs exactly /app/data.txt (4868 bytes of text)
+verify: cat /app/data.comp | /app/decomp | cmp - /app/data.txt && [ $(wc -c < /app/data.comp) -le 2500 ] && echo OK
+objective: encode data.txt with the inverse of the adaptive range coder + LZ77 decoder in /app/decomp.c into a <=2500-byte stream
+skill_used_for_plan_build: fw-reverse
+-
+PLAN SITUATION
+plan_status: built
+mode: execute
+active_skill: fw-reverse
+current_step: 1
+-
+STEP INFO
+id: 1
+skill: fw-reverse
+precision: precise
+name: mirror decoder validated by round-trip on tiny prefixes
+thinking: on
+mcp: off
+deliverable: /tmp/mirror.py (Python mirror of /app/decomp.c: range coder radix 255, get_bit/get_integer as separate functions, B/I trace lines on stderr) plus /tmp/prefix_enc.py (throwaway encoder <=80 lines) and /tmp/prefix_1.in..prefix_3.in (tiny inputs covering literal sign 0/1 and back-reference); reference: /app/decomp; constraint: none
+on_work: LOAD fw-convert
+on_work_note: format understood and mirror validated against the reference binary; production encoding belongs to fw-convert
+on_fail: PLAN-REVIEW
+on_fail_note: mirror cannot be made to match the reference on tiny streams - format model is wrong
+-
+STEP INNER-INFO
+status=in_progress
+attempts= 0
+phase=test
+context_added= read /app/decomp.c verbatim: adaptive range coder, radix=255, state (range=1, fraction=0), byte read gc() = getchar()-1 in [0,254]; get_bit(ctx) updates cc[ctx*2..+1] adaptively, split = range*(-~c0)/(c0+c1+2), bit = fraction>=split; get_integer(tmp,ctx): ctx*=99, then while(!get_bit(++tmp+ctx)) tmp--, then tmp more bits into result*2|bit, return result-(1<<tmp). main: j=get_integer(9,0) length; loop j times: get_bit(1) ? back-ref (offset=get_integer(5,2)+1, len=get_integer(2,3)+1) : literal (1-2*get_bit(8))*get_integer(4,9). Output via printf("%s") - NUL-terminated at first 0 byte. data.txt is 4868 bytes, plain ASCII text.
+mcp_results=null
+thinking_results= /tmp/mirror.mjs (node mirror, python3 absent) + /tmp/ref_dbg.c compiled to /tmp/ref_dbg (traced reference). Trace diff on prefix_1.comp: TRACE-SAME (mirror validated). /tmp/prefix_enc.mjs throwaway encoder (fixed: putInteger k=L-tmp, 1-bit at tmp+k+1+ctx; flush emits q+1, low=(low-q*range)*radix). Prefixes: abcabcXYZ, Hello hello world!, aaaaabbbbbccccc.
+test= for i in 1 2 3; do node /tmp/prefix_enc.mjs /tmp/prefix_$i.in | /app/decomp | cmp -s - /tmp/prefix_$i.in && echo "prefix_$i OK" || echo "prefix_$i FAIL"; done; /tmp/ref_dbg < /tmp/prefix_1.comp 2>/tmp/ref.trace >/dev/null; node /tmp/mirror.mjs < /tmp/prefix_1.comp 2>/tmp/mirror.trace >/dev/null; diff -q /tmp/ref.trace /tmp/mirror.trace
+expected: prefix_1 OK, prefix_2 OK, prefix_3 OK, and no diff output (traces identical)
+expected=null
+test_result=null
+next_step_deduced=null
+next_step=null
+-
+STEP INFO
+id: 2
+skill: fw-convert
+precision: precise
+name: production encoder producing /app/data.comp within 2500 bytes
+thinking: on
+mcp: off
+deliverable: /tmp/enc.py (full encoder: mirror of decoder state, LZ77 back-reference search over emitted output, emits the exact inverse bit stream) writing /app/data.comp; reference: /app/decomp; constraint: size 2500
+on_work: DONE_CHECK
+on_work_note: the verify command is exactly the acceptance test for this artifact
+on_fail: PLAN-REVIEW
+on_fail_note: encoder cannot hit the size budget or byte-exact output - plan review needed
+-
+STEP INNER-INFO
+status=null
+attempts= 0
+phase=null
+context_added=null
+mcp_results=null
+thinking_results=null
+test=null
+expected=null
+test_result=null
+next_step_deduced=null
+next_step=null
+-
+instructions for step following:
+
+APPLIES WHEN
+  plan_status: built
+  mode: execute
+
+THIS IS A USER PROMPT. You are required to follow these steps.
+Follow THE SEQUENCE. Each turn runs the ONE block whose "runs when" is true.
+Look up every field you write in FIELD REFERENCE before writing it.
+Before every write, verify CHECKED AT EVERY WRITE.
+
+READ BEFORE EVERY TOOL CALL
+  /tmp/plan.yaml
+  active_skill's Rules section
+  active_skill's Test section (required in phase test)
+
+---
+
+FIELD REFERENCE
+
+Only the values the model writes during follow are listed.
+Initial values (set at plan creation or by the planner) are not shown.
+
+PLAN SITUATION — updated at step transitions
+  plan_status:   choose: <complete | aborted>
+                 (while executing, plan_status stays at built, set by the planner)
+  mode:          choose: <execute | plan_review>
+  active_skill:  add:    <skill name>
+  current_step:  add:    <int>
+
+STEP INFO of current step — read-only during execution
+  deliverable, thinking, mcp, on_work, on_work_note, on_fail, on_fail_note
+
+STEP INNER-INFO of current step — updated at phase transitions
+  status:              choose: <in_progress | completed | failed>
+  phase:               choose: <context | mcp | thinking | test | result | reflect | done>
+  attempts:            add:    <int> — rework cycles on this step (0, 1, 2, 3).
+  context_added:       add:    <text>
+  mcp_results:         add:    <text>
+  thinking_results:    add:    <text>
+  test:                add:    <shell command>
+  expected:            add:    <text>
+  test_result:         choose: <pass | fail>
+  next_step_deduced:   add:    <text>
+  next_step:           choose: <int | LOAD <skill> | DONE_CHECK | PLAN-REVIEW>
+
+---
+
+OPTIONS (for next_step_deduced and next_step)
+
+  <int>         go to step <int>. The step must exist in the plan.
+  LOAD <skill>  load the skill's Rules, find its step in the plan, continue with it.
+  DONE_CHECK    end of task. Valid only on the last step.
+                Hand off: invoke planner, done-check protocol.
+  PLAN-REVIEW   plan is flawed. Hand off: invoke planner, modification mode.
+
+---
+
+THE SEQUENCE
+
+Every turn runs the ONE block whose "runs when" condition is true.
+A phase normally completes in one turn.
+Exception: the thinking phase may span multiple turns, subject to the checkpoint below.
+Each block is complete. Nothing is referenced from outside the block.
+
+=== ENTERING A STEP ===
+runs when: phase of current step is null AND current_step is null AND plan_status is built
+           OR phase of current step is null AND current_step is not null
+
+case 1 — plan_status is built and current_step is null (first step of the plan):
+  read step 1's STEP INFO.
+  read the skill's Rules for step 1.
+  apply CHECKED AT EVERY WRITE (items 1-9).
+  write:
+    current_step: <id of step 1>
+    status: in_progress on step 1
+    phase: context on step 1
+    active_skill: <skill of step 1>
+  return (next turn runs PHASE CONTEXT on step 1)
+
+case 2 — current_step matches the previous step's next_step:
+  read current step's STEP INFO.
+  read the skill's Rules for current step.
+  apply CHECKED AT EVERY WRITE.
+  write:
+    status: in_progress on current step
+    phase: context on current step
+    active_skill: <skill of current step>
+  return (next turn runs PHASE CONTEXT on current step)
+
+case 3 — current_step does NOT match the previous step's next_step:
+  load the planner skill. Run # planner-modification-protocol.
+  return
+
+=== PHASE CONTEXT ===
+runs when: phase of current step is context.
+
+do:
+  read the step's inputs. The deliverable tells you which.
+rule:
+  you are reading, not solving. Do not produce the deliverable here.
+write:
+  context_added — 1 to 3 lines answering "what did you read and learn?".
+  required: context_added is non-empty.
+  if inputs are unreadable, write a one-line reason (still counts as non-empty).
+budget:
+  500 tokens for this phase.
+move on:
+  write phase: mcp if mcp is on, else phase: thinking.
+stop:
+  write the plan. return.
+
+=== PHASE MCP ===
+runs when: phase of current step is mcp, AND mcp is on.
+
+do:
+  produce 1-3 search queries. Run them. Read the results.
+rule:
+  you are gathering, not deciding. Do not analyze results here.
+write:
+  mcp_results — 1 to 3 lines answering "what did the search find?".
+  if search returns nothing usable, write mcp: off in STEP INFO and the reason in context_added.
+  either outcome lets you move on.
+budget:
+  500 tokens for this phase.
+move on:
+  write phase: thinking.
+stop:
+  write the plan. return.
+
+=== PHASE THINKING ===
+runs when: phase of current step is thinking, AND thinking is on.
+
+do:
+  produce the step's deliverable, iterating as needed.
+  You may run exploratory commands and tests during this phase.
+  Every turn in phase thinking ends with a tool call: either a file write
+  (write_file / edit on any file), or a shell command whose output you will read.
+  A turn that ends without a tool call is a stalled turn.
+rule:
+  only this step's deliverable. Not the next step's. Not the whole task.
+  do not write test / expected / test_result from this phase.
+  the acceptance test belongs to phase test.
+write:
+  thinking_results — the deliverable, or a summary if long.
+  required: thinking_results is non-empty.
+checkpoint:
+  thinking may span multiple turns. The gate counts turns independently
+  of the plan; when it fires, it requires phase: test in the next plan
+  write. Do not count turns yourself. At any turn, if the deliverable is
+  ready, write phase: test.
+move on:
+  write phase: test.
+stop:
+  write the plan. return.
+
+=== PHASE TEST ===
+runs when: phase of current step is test.
+
+do:
+  read the active skill's `## Test` section first. It names the required
+  test forms for this step's class.
+  produce the ACCEPTANCE test for the step.
+  run the command.
+rule:
+  you are neutral. Build the test from the step's deliverable,
+  the skill's `## Test` section, mcp_results, and thinking_results.
+  the acceptance test invokes the TASK's reference artifact.
+  the acceptance test covers every case the skill's `## Test` section
+  declares.
+  the acceptance test exercises the downstream constraint named in the
+  deliverable's `constraint:` clause.
+write:
+  test — exact shell command (acceptance-level).
+  expected — expected output.
+  required: both are non-empty before moving on.
+budget:
+  500 tokens for this phase.
+move on:
+  write phase: result.
+stop:
+  write the plan. return.
+
+=== PHASE RESULT ===
+runs when: phase of current step is result.
+
+do:
+  read the output of the test you ran in the previous phase.
+  compare against expected.
+  state: "expected X, observed Y, therefore pass | fail."
+rule:
+  only test_result: pass advances a step.
+write:
+  test_result — pass or fail.
+budget:
+  500 tokens for this phase.
+move on:
+  write phase: reflect.
+stop:
+  write the plan. return.
+
+=== PHASE REFLECT ===
+runs when: phase of current step is reflect.
+
+do:
+  from test_result, thinking_results, context_added, the step's on_work / on_fail,
+  and the current attempts count, decide the next step.
+rule:
+  if test_result: pass: next_step is determined by on_work.
+  if test_result: fail:
+    attempts >= 3, or the same failure repeats: next_step from on_fail.
+    attempts < 3 and no `diag:` recorded: next_step = PLAN-REVIEW.
+    attempts < 3 and a `diag:` recorded: next_step = current_step or <int>.
+write:
+  next_step_deduced — the reasoning in prose.
+  next_step — the chosen value after the legality check.
+  required: next_step is non-empty before moving on.
+budget:
+  500 tokens for this phase.
+move on:
+  write phase: done.
+stop:
+  write the plan. return.
+
+=== PHASE DONE ===
+runs when: phase of current step is done.
+
+Read next_step of current step (written in the previous reflect phase).
+
+Apply the transition in ONE edit to /tmp/plan.yaml. The edit MUST contain
+ALL of the following fields:
+
+1. Current step finalization:
+     status: completed if test_result is pass, else failed
+     phase: done
+
+2. Transition per next_step:
+
+   case <int> (another step in the plan):
+     also write:
+       current_step: <int>
+       status: in_progress on step <int>
+       phase: context on step <int>
+       active_skill: <skill of step <int>>
+
+   case LOAD <skill>:
+     find the next step in the plan with this skill.
+     also write:
+       current_step: <its id>
+       status: in_progress on it
+       phase: context on it
+       active_skill: <skill>
+
+   case DONE_CHECK:
+     load the planner skill. Run # planner-done-check-protocol.
+     return
+
+   case PLAN-REVIEW:
+     also write:
+       mode: plan_review
+     load the planner skill. Run # planner-modification-protocol.
+     return
+
+rule:
+  at most one step in the plan has status: in_progress at any time.
+  attempts on a step is at most 3.
+  DONE_CHECK is valid only on the last step of the plan.
+  do not fix the plan from inside a step.
+
+---
+
+CHECKED AT EVERY WRITE
+
+Before writing the plan, verify each of these. If one fails, fix it and write again.
+
+1. At most one step in the plan has status: in_progress.
+2. current_step points to the step in progress, OR is null when the task is complete or aborted.
+3. A step with status: completed has test_result: pass.
+4. A step with status: failed has test_result: fail.
+5. A step with test_result: pass has non-empty test and expected.
+6. A step with on_work: DONE_CHECK is the last step of the plan.
+7. next_step on the current step is a legal keyword or an existing step id.
+8. attempts is <= 3 on every step.
+9. Before current_step changes to a new id, the previous step has
+    status: completed or failed (never in_progress).
+10. If mcp: on, the model has produced mcp_results before phase: thinking.

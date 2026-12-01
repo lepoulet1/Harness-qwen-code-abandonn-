@@ -1,0 +1,7 @@
+timestamp	error_type	error_message
+2026-10-14T13:26:35.083Z	StreamLifetimeExceededError	Stream exceeded its 300000ms upstream-wait cap after 5079 chunks without completing (wall clock: 301211.394553ms). Set QWEN_STREAM_MAX_LIFETIME_MS to increase this cap (or 0 to disable it).
+2026-10-14T13:33:54.927Z	StreamLifetimeExceededError	Stream exceeded its 300000ms upstream-wait cap after 4836 chunks without completing (wall clock: 300923.435448ms). Set QWEN_STREAM_MAX_LIFETIME_MS to increase this cap (or 0 to disable it).
+2026-10-14T13:38:56.997Z	StreamLifetimeExceededError	Stream exceeded its 300000ms upstream-wait cap after 4950 chunks without completing (wall clock: 300934.1398599999ms). Set QWEN_STREAM_MAX_LIFETIME_MS to increase this cap (or 0 to disable it).
+2026-10-14T13:50:00.098Z	StreamLifetimeExceededError	Stream exceeded its 300000ms upstream-wait cap after 4677 chunks without completing (wall clock: 300982.414968ms). Set QWEN_STREAM_MAX_LIFETIME_MS to increase this cap (or 0 to disable it).
+2026-10-14T13:55:02.139Z	StreamLifetimeExceededError	Stream exceeded its 300000ms upstream-wait cap after 4681 chunks without completing (wall clock: 300865.02790700016ms). Set QWEN_STREAM_MAX_LIFETIME_MS to increase this cap (or 0 to disable it).
+2026-10-14T14:00:05.140Z	StreamLifetimeExceededError	Stream exceeded its 300000ms upstream-wait cap after 4725 chunks without completing (wall clock: 300850.4036720004ms). Set QWEN_STREAM_MAX_LIFETIME_MS to increase this cap (or 0 to disable it).

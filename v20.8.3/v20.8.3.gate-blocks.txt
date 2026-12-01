@@ -1,0 +1,17 @@
+# v20.8.3 gate-blocks.log
+# BLOCK lines: 13
+# WARN lines:  0
+# ------------------------------------------------------------
+[BLOCK] tool=run_shell_command file= reason=stale-plan phase= turns=0 thoughts=25
+[BLOCK] tool=edit file=/tmp/mirror.py reason=stale-plan phase= turns=0 thoughts=14300
+[BLOCK] tool=run_shell_command file= reason=stale-plan phase= turns=0 thoughts=75
+[BLOCK] tool=run_shell_command file= reason=stale-plan phase= turns=0 thoughts=763
+[BLOCK] tool=read_file file=/tmp/tiny_enc.mjs reason=stale-plan phase= turns=0 thoughts=5981
+[BLOCK] tool=write_file file=/tmp/explore.mjs reason=stale-plan phase= turns=0 thoughts=14445
+[BLOCK] tool=run_shell_command file= reason=stale-plan phase= turns=0 thoughts=140
+[BLOCK] tool=read_file file=/tmp/tiny_enc.mjs reason=stale-plan phase= turns=0 thoughts=16184
+[BLOCK] tool=write_file file=/tmp/tiny_enc.mjs reason=stale-plan phase= turns=0 thoughts=5748
+[BLOCK] tool=write_file file=/tmp/tiny_enc.mjs reason=stale-plan phase= turns=0 thoughts=60
+[BLOCK] tool=write_file file=/tmp/scan3.mjs reason=stale-plan phase= turns=0 thoughts=9250
+[BLOCK] tool=edit file=/tmp/tiny_enc.mjs reason=stale-plan phase= turns=0 thoughts=81
+[BLOCK] tool=write_file file=/tmp/tiny_enc.mjs reason=stale-plan phase= turns=0 thoughts=13218
